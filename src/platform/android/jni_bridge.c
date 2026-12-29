@@ -1,4 +1,6 @@
 #include <jni.h>
+#include <fcntl.h>
+#include <signal.h>
 #include "darkland/shell.h"
 #include <limits.h>
 #include <stdio.h>
@@ -44,6 +46,8 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_pa
                 _exit(127);
             }
             free(variables);
+            /* Other sessions must not inherit this terminal. */
+            if (pid > 0) (void)fcntl(master, F_SETFD, FD_CLOEXEC);
         }
     }
     if (path != NULL) (*env)->ReleaseStringUTFChars(env, shell_path, path);
@@ -55,6 +59,14 @@ JNIEXPORT void JNICALL
 Java_dev_darkland_NativeBridge_reap(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     while (waitpid(-1, NULL, WNOHANG) > 0) {}
+}
+
+JNIEXPORT void JNICALL
+Java_dev_darkland_NativeBridge_hangup(JNIEnv *env, jobject thiz, jint fd) {
+    (void)env; (void)thiz;
+    pid_t group = 0, session = 0;
+    if (ioctl(fd, TIOCGPGRP, &group) == 0 && group > 1) (void)kill(-group, SIGHUP);
+    if (ioctl(fd, TIOCGSID, &session) == 0 && session > 1) (void)kill(session, SIGKILL);
 }
 
 JNIEXPORT void JNICALL
