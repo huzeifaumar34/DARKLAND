@@ -1,7 +1,7 @@
 #ifndef DARKLAND_COMMON_H
 #define DARKLAND_COMMON_H
 #include <stddef.h>
-#define DL_VERSION "0.6.0"
+#define DL_VERSION "0.6.1"
 #define DL_MAX_LINE_LENGTH 4096U
 #define DL_MAX_TOKEN_LENGTH 1024U
 #define DL_MAX_TOKENS 512U

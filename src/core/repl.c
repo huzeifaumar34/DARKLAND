@@ -6,19 +6,13 @@
 #include <sys/stat.h>
 #include <signal.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
 #define HISTORY 50
 static char history[HISTORY][512];
 static int history_count;
-
-static void erase_last(char *line, size_t *length) {
-    if (*length == 0U) return;
-    do { --*length; } while (*length > 0U && ((unsigned char)line[*length] & 0xC0U) == 0x80U);
-    line[*length] = '\0';
-    (void)fputs("\b \b", stdout);
-}
 
 static char history_path[DL_MAX_LINE_LENGTH + 32U];
 
@@ -85,7 +79,7 @@ static void search(matches_t *m, const char *directory, const char *prefix, int 
     for (char *d = strtok(copy, ":"); d != NULL; d = strtok(NULL, ":")) scan(m, d, prefix, 1);
 }
 /* Tab: completes a command name or a path; lists the options when ambiguous. */
-static void complete(char *line, size_t *length, size_t size) {
+static int complete(char *line, size_t *length, size_t size) {
     size_t start = *length;
     while (start > 0U && strchr(" ;|&<>", line[start - 1U]) == NULL) --start;
     size_t before = start;
@@ -102,28 +96,88 @@ static void complete(char *line, size_t *length, size_t size) {
     }
     matches_t m = {0};
     search(&m, directory, prefix, command);
-    if (m.count == 0) return;
+    if (m.count == 0) return 0;
     const size_t typed = strlen(prefix);
     for (const char *c = m.common + typed; *c != '\0' && *length + 3U < size; ++c) {
-        if (strchr(" ;|&<>*?$'\"\\", *c) != NULL) { line[(*length)++] = '\\'; (void)putchar('\\'); }
+        if (strchr(" ;|&<>*?$'\"\\", *c) != NULL) line[(*length)++] = '\\';
         line[(*length)++] = *c;
-        (void)putchar(*c);
     }
     if (m.count == 1 && *length + 2U < size) {
         line[(*length)++] = m.directory ? '/' : ' ';
-        (void)putchar(line[*length - 1U]);
     }
     line[*length] = '\0';
     if (m.count > 1 && strlen(m.common) == typed) {
         (void)putchar('\n');
         m.print = 1;
         search(&m, directory, prefix, command);
-        (void)printf("\n> %s", line);
+        (void)putchar('\n');
+        return 1;
     }
+    return 0;
 }
 
-/* Small line editor: backspace, history with up/down, ^C, ^D. -1 means EOF. */
-static int read_line(char *line, size_t size) {
+static int is_continuation(char c) { return ((unsigned char)c & 0xC0U) == 0x80U; }
+
+static size_t previous_char(const char *line, size_t at) {
+    if (at == 0U) return 0U;
+    do { --at; } while (at > 0U && is_continuation(line[at]));
+    return at;
+}
+
+static size_t next_char(const char *line, size_t at, size_t length) {
+    if (at >= length) return length;
+    do { ++at; } while (at < length && is_continuation(line[at]));
+    return at;
+}
+
+/* Screen columns used by line[0..end): one per UTF-8 character. */
+static size_t columns_of(const char *line, size_t end) {
+    size_t count = 0U;
+    for (size_t i = 0U; i < end; ++i) if (!is_continuation(line[i])) ++count;
+    return count;
+}
+
+static size_t screen_columns(void) {
+    struct winsize window;
+    return ioctl(STDOUT_FILENO, TIOCGWINSZ, &window) == 0 && window.ws_col > 0 ? window.ws_col : 80U;
+}
+
+/* Builds the colored prompt and returns how many columns it takes. */
+static size_t build_prompt(const dl_shell_t *shell, char *text, size_t size) {
+    char cwd[DL_MAX_LINE_LENGTH];
+    if (getcwd(cwd, sizeof(cwd)) == NULL) (void)strcpy(cwd, "?");
+    const size_t home = strlen(shell->home);
+    const int tilde = home > 1U && strncmp(cwd, shell->home, home) == 0 && (cwd[home] == '/' || cwd[home] == '\0');
+    const char *path = tilde ? cwd + home : cwd;
+    (void)snprintf(text, size, "\033[34m%s%s\033[0m \033[%dm>\033[0m ", tilde ? "~" : "", path,
+                   shell->last_status == 0 ? 32 : 31);
+    return (tilde ? 1U : 0U) + columns_of(path, strlen(path)) + 3U;
+}
+
+/* Redraws prompt and line, also when they wrap, and places the cursor. */
+static void redraw(const char *prompt, size_t prompt_width, const char *line, size_t length,
+                   size_t cursor, size_t *cursor_row) {
+    const size_t columns = screen_columns();
+    if (*cursor_row > 0U) (void)printf("\033[%zuA", *cursor_row);
+    (void)printf("\r\033[J%s%s", prompt, line);
+    const size_t end = prompt_width + columns_of(line, length);
+    const size_t target = prompt_width + columns_of(line, cursor);
+    if (end % columns == 0U) (void)fputs("\r\n", stdout);
+    const size_t end_row = end / columns;
+    *cursor_row = target / columns;
+    if (end_row > *cursor_row) (void)printf("\033[%zuA", end_row - *cursor_row);
+    (void)fputs("\r", stdout);
+    if (target % columns > 0U) (void)printf("\033[%zuC", target % columns);
+}
+
+static int read_byte(unsigned char *c) {
+    ssize_t count;
+    do { count = read(STDIN_FILENO, c, 1); } while (count < 0 && errno == EINTR);
+    return count == 1;
+}
+
+/* Small line editor: arrows, Home/End, Delete, Backspace, Tab, history, ^A ^E ^C ^D. -1 means EOF. */
+static int read_line(const dl_shell_t *shell, char *line, size_t size) {
     struct termios saved, raw;
     if (tcgetattr(STDIN_FILENO, &saved) != 0) return -1;
     raw = saved;
@@ -131,51 +185,94 @@ static int read_line(char *line, size_t size) {
     raw.c_cc[VMIN] = 1;
     raw.c_cc[VTIME] = 0;
     (void)tcsetattr(STDIN_FILENO, TCSADRAIN, &raw);
-    size_t length = 0U;
+    char prompt[DL_MAX_LINE_LENGTH + 64U];
+    const size_t prompt_width = build_prompt(shell, prompt, sizeof(prompt));
+    size_t length = 0U, cursor = 0U, cursor_row = 0U;
     int position = history_count, result = 0;
     line[0] = '\0';
+    redraw(prompt, prompt_width, line, length, cursor, &cursor_row);
     for (;;) {
         (void)fflush(stdout);
         unsigned char c;
-        if (read(STDIN_FILENO, &c, 1) != 1) { result = -1; break; }
+        if (!read_byte(&c)) { result = -1; break; }
         if (c == '\r' || c == '\n') break;
         if (c == 4 && length == 0U) { result = -1; break; }
-        if (c == 3) { (void)fputs("^C", stdout); line[0] = '\0'; break; }
-        if (c == 127 || c == 8) erase_last(line, &length);
-        else if (c == 9) complete(line, &length, size);
-        else if (c == 27) {
-            unsigned char k = 0;
-            if (read(STDIN_FILENO, &k, 1) != 1 || k != '[') continue;
-            while (read(STDIN_FILENO, &k, 1) == 1 && (k < '@' || k > '~')) {}
-            if (k == 'A' && position > 0) --position;
-            else if (k == 'B' && position < history_count) ++position;
-            else continue;
-            while (length > 0U) erase_last(line, &length);
-            if (position < history_count) {
-                (void)snprintf(line, size, "%s", history[position]);
-                length = strlen(line);
-                (void)fputs(line, stdout);
-            }
-        } else if (c >= 32 && length + 1U < size) {
-            line[length++] = (char)c;
-            line[length] = '\0';
-            (void)putchar(c);
+        if (c == 3) {
+            redraw(prompt, prompt_width, line, length, length, &cursor_row);
+            (void)fputs("^C", stdout);
+            line[0] = '\0';
+            length = cursor = 0U;
+            break;
         }
+        if (c == 9) {
+            /* Complete the text before the cursor, keeping what comes after it. */
+            char tail[DL_MAX_LINE_LENGTH + 2U];
+            const size_t tail_length = length - cursor;
+            (void)memcpy(tail, line + cursor, tail_length + 1U);
+            size_t head = cursor;
+            line[head] = '\0';
+            const size_t old_head = head;
+            (void)putchar('\r');
+            if (cursor_row > 0U) (void)printf("\033[%zuA", cursor_row);
+            (void)fputs("\033[J", stdout);
+            (void)printf("%s%s", prompt, line);
+            cursor_row = 0U;
+            (void)fflush(stdout);
+            const int listed = complete(line, &head, size - tail_length);
+            (void)memcpy(line + head, tail, tail_length + 1U);
+            length = head + tail_length;
+            cursor = head;
+            /* Without a list, go back up to where the prompt starts before redrawing. */
+            if (!listed) cursor_row = (prompt_width + columns_of(line, old_head)) / screen_columns();
+        }
+        else if (c == 1) cursor = 0U;
+        else if (c == 5) cursor = length;
+        else if (c == 127 || c == 8) {
+            if (cursor == 0U) continue;
+            const size_t start = previous_char(line, cursor);
+            (void)memmove(line + start, line + cursor, length - cursor + 1U);
+            length -= cursor - start;
+            cursor = start;
+        } else if (c == 27) {
+            unsigned char k = 0;
+            if (!read_byte(&k) || (k != '[' && k != 'O')) continue;
+            int number = 0, first = 1;
+            while (read_byte(&k) && (k < '@' || k > '~')) {
+                if (k == ';') first = 0;
+                else if (first && k >= '0' && k <= '9' && number < 100) number = number * 10 + (k - '0');
+            }
+            if (k == 'D') cursor = previous_char(line, cursor);
+            else if (k == 'C') cursor = next_char(line, cursor, length);
+            else if (k == 'H' || (k == '~' && (number == 1 || number == 7))) cursor = 0U;
+            else if (k == 'F' || (k == '~' && (number == 4 || number == 8))) cursor = length;
+            else if (k == '~' && number == 3) {
+                const size_t end = next_char(line, cursor, length);
+                (void)memmove(line + cursor, line + end, length - end + 1U);
+                length -= end - cursor;
+            } else if ((k == 'A' && position > 0) || (k == 'B' && position < history_count)) {
+                position += k == 'A' ? -1 : 1;
+                (void)snprintf(line, size, "%s", position < history_count ? history[position] : "");
+                length = cursor = strlen(line);
+            } else continue;
+        } else if (c >= 32) {
+            /* Collect a whole UTF-8 character before drawing it. */
+            char bytes[4] = {(char)c, 0, 0, 0};
+            const size_t wanted = c >= 0xF0 ? 4U : c >= 0xE0 ? 3U : c >= 0xC0 ? 2U : 1U;
+            size_t count = 1U;
+            while (count < wanted && read_byte((unsigned char *)&bytes[count])) ++count;
+            if (length + count >= size) continue;
+            (void)memmove(line + cursor + count, line + cursor, length - cursor + 1U);
+            (void)memcpy(line + cursor, bytes, count);
+            length += count;
+            cursor += count;
+        } else continue;
+        redraw(prompt, prompt_width, line, length, cursor, &cursor_row);
     }
+    if (result == 0 && line[0] != '\0') redraw(prompt, prompt_width, line, length, length, &cursor_row);
     (void)tcsetattr(STDIN_FILENO, TCSADRAIN, &saved);
     (void)putchar('\n');
     if (result == 0) { remember(line); save_history(); }
     return result;
-}
-
-static void prompt(const dl_shell_t *shell) {
-    char cwd[DL_MAX_LINE_LENGTH];
-    if (getcwd(cwd, sizeof(cwd)) == NULL) (void)strcpy(cwd, "?");
-    const size_t home = strlen(shell->home);
-    const int tilde = home > 1U && strncmp(cwd, shell->home, home) == 0 && (cwd[home] == '/' || cwd[home] == '\0');
-    (void)printf("\033[34m%s%s\033[0m \033[%dm>\033[0m ", tilde ? "~" : "", tilde ? cwd + home : cwd,
-                 shell->last_status == 0 ? 32 : 31);
-    (void)fflush(stdout);
 }
 
 int dl_repl(dl_shell_t *shell) {
@@ -191,8 +288,7 @@ int dl_repl(dl_shell_t *shell) {
     int status = 0;
     while (!shell->should_exit) {
         if (interactive) {
-            prompt(shell);
-            if (read_line(line, sizeof(line)) != 0) break;
+            if (read_line(shell, line, sizeof(line)) != 0) break;
             status = dl_shell_execute(shell, line, stdout);
             continue;
         }
