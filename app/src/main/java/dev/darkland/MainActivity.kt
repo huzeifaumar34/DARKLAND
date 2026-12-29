@@ -67,7 +67,7 @@ class MainActivity : Activity() {
             hint = "darkland command..."
             textSize = 14f
             typeface = Typeface.MONOSPACE
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setBackgroundColor(Color.rgb(20, 28, 36))
             setPadding(dp(10), dp(8), dp(10), dp(8))
