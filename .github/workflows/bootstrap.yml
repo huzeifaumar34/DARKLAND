@@ -58,6 +58,20 @@ jobs:
           done
           grep -qE "$version" "$recipe"
 
+      # archive.hadrons.org timed out from the runner. Debian ships the same
+      # upstream tarball; check it now, so a mismatch fails in seconds.
+      - name: Use a Debian mirror for libmd
+        working-directory: termux-packages
+        run: |
+          set -o pipefail
+          recipe=packages/libmd/build.sh
+          version=$(sed -n 's/^TERMUX_PKG_VERSION="\?\([^"]*\)"\?$/\1/p' "$recipe")
+          checksum=$(sed -n 's/^TERMUX_PKG_SHA256="\?\([0-9a-f]*\)"\?$/\1/p' "$recipe")
+          url="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${version}.orig.tar.xz"
+          curl -fsSL --retry 3 --max-time 120 "$url" | sha256sum | grep -q "^$checksum "
+          sed -i "s|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL=\"$url\"|" "$recipe"
+          grep -qF "$url" "$recipe"
+
       - name: Set the DARKLAND package name
         working-directory: termux-packages
         run: |
