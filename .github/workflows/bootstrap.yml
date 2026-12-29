@@ -38,9 +38,25 @@ jobs:
         run: |
           git init -q termux-packages
           cd termux-packages
-          git fetch -q --depth 1 "https://github.com/$SOURCE.git" "$REF"
+          git fetch -q --depth 1000 "https://github.com/$SOURCE.git" "$REF"
           git checkout -q FETCH_HEAD
           echo "Building from $SOURCE at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # doxygen 1.19.0: the GitHub source archive does not match the recipe checksum.
+      # Use the 1.18.0 recipe from the termux-packages history (checksum still verified).
+      - name: Pin doxygen 1.18.0
+        working-directory: termux-packages
+        run: |
+          recipe=packages/doxygen/build.sh
+          version='^TERMUX_PKG_VERSION="?1\.18\.0"?$'
+          for commit in $(git log --format=%H -- "$recipe"); do
+            if git show "$commit:$recipe" | grep -qE "$version"; then
+              rm -rf packages/doxygen
+              git checkout "$commit" -- packages/doxygen
+              break
+            fi
+          done
+          grep -qE "$version" "$recipe"
 
       - name: Set the DARKLAND package name
         working-directory: termux-packages
