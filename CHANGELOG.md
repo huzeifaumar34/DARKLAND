@@ -19,3 +19,7 @@
 - Type directly in the terminal; two rows of extra keys; shorter prompt.
 - nanico text editor built in.
 - Line history with up/down; clearer messages.
+
+## 0.4.2
+- CTRL and ALT light up while active; ALT key added.
+- Clearer arrow symbols.

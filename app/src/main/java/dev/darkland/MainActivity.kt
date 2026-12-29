@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var view: TerminalView
+    private val modifiers = mutableMapOf<String, Button>()
     private var terminal: ParcelFileDescriptor? = null
     private val writer = Executors.newSingleThreadExecutor()
 
@@ -29,7 +30,7 @@ class MainActivity : Activity() {
         }
         view = TerminalView(this) { send(it) }
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
-        listOf("ESC / - HOME ↑ END PGUP", "TAB CTRL ~ ← ↓ → PGDN").forEach { names ->
+        listOf("ESC / - HOME ▲ END PGUP", "TAB CTRL ALT ◀ ▼ ▶ PGDN").forEach { names ->
             val row = LinearLayout(this)
             names.split(" ").forEach { name ->
                 val button = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
@@ -42,13 +43,22 @@ class MainActivity : Activity() {
                     isFocusable = false
                     setOnClickListener { key(name) }
                 }
+                if (name == "CTRL" || name == "ALT") modifiers[name] = button
                 row.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
             }
             root.addView(row)
         }
+        view.onModifiers = {
+            modifiers["CTRL"]?.let { highlight(it, view.control) }
+            modifiers["ALT"]?.let { highlight(it, view.alt) }
+        }
         setContentView(root)
         startShell()
         view.post { view.showKeyboard() }
+    }
+
+    private fun highlight(button: Button, active: Boolean) {
+        button.setTextColor(if (active) Color.rgb(255, 80, 80) else Color.WHITE)
     }
 
     private fun startShell() {
@@ -81,13 +91,14 @@ class MainActivity : Activity() {
 
     private fun key(name: String) {
         when (name) {
-            "CTRL" -> view.control = true
+            "CTRL" -> view.control = !view.control
+            "ALT" -> view.alt = !view.alt
             "ESC" -> send("\u001b")
             "TAB" -> send("\t")
-            "↑" -> send("\u001b[A")
-            "↓" -> send("\u001b[B")
-            "→" -> send("\u001b[C")
-            "←" -> send("\u001b[D")
+            "▲" -> send("\u001b[A")
+            "▼" -> send("\u001b[B")
+            "▶" -> send("\u001b[C")
+            "◀" -> send("\u001b[D")
             "HOME" -> send("\u001b[H")
             "END" -> send("\u001b[F")
             "PGUP" -> send("\u001b[5~")

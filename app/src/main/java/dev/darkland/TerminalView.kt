@@ -18,7 +18,11 @@ import android.view.inputmethod.InputMethodManager
 
 internal class TerminalView(context: Context, private val send: (String) -> Unit) : View(context) {
     val screen = Screen()
+    var onModifiers: () -> Unit = {}
     var control = false
+        set(value) { field = value; onModifiers() }
+    var alt = false
+        set(value) { field = value; onModifiers() }
     var onSize: (Int, Int) -> Unit = { _, _ -> }
     private var offset = 0
     private var dragged = 0f
@@ -59,10 +63,16 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
     fun type(text: String) {
         if (text.isEmpty()) return
         offset = 0
+        var value = text.replace('\n', '\r')
         if (control) {
             control = false
-            send((text[0].code and 31).toChar().toString() + text.drop(1))
-        } else send(text.replace('\n', '\r'))
+            value = (value[0].code and 31).toChar().toString() + value.drop(1)
+        }
+        if (alt) {
+            alt = false
+            value = "\u001b" + value
+        }
+        send(value)
     }
 
     override fun onTouchEvent(event: MotionEvent) = gestures.onTouchEvent(event)
