@@ -33,7 +33,7 @@ static void test_invalid_background(void) {
     assert(dl_parse_line("&", &result, error, sizeof(error)) != 0);
 }
 static void test_argument_limit(void) {
-    char line[512] = "echo";
+    char line[2U * DL_MAX_ARGS + 16U] = "echo";
     for (size_t i = 0U; i < DL_MAX_ARGS; ++i) (void)strcat(line, " x");
     dl_parse_result_t result; char error[256];
     assert(dl_parse_line(line, &result, error, sizeof(error)) != 0);

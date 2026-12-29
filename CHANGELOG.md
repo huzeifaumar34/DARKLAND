@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Added: `&&`, `||`, variables, `export`, `unset`, `~`, `*` and `?`, persistent history, Tab completion.
+
 ## 0.5.0
 
 - Fixed: a second `dl undo` overwrote the backup and lost data.

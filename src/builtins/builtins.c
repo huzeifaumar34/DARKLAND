@@ -7,12 +7,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+static bool is_assignment(const char *word) {
+    const char *c = word;
+    if (*c >= '0' && *c <= '9') return false;
+    while (*c == '_' || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) ++c;
+    return c != word && *c == '=';
+}
 static int builtin_help(FILE *output) {
     (void)fputs("DARKLAND " DL_VERSION "\n"
         "cd pwd echo clear exit version help\n"
         "jobs wait kill     background jobs (&)\n"
         "nanico FILE        text editor (^G help)\n"
         "cmd | cmd  < >  >> pipes and redirection\n"
+        "&& ||  $VAR  * ?   lists, variables, wildcards\n"
+        "export unset       environment variables\n"
         "dl save [name]     snapshot ~/workspace\n"
         "dl diff [name|n]   preview a restore\n"
         "dl undo [name]     restore it\n"
@@ -105,6 +113,21 @@ int dl_builtin_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
             (void)fprintf(output, "darkland: exit: status must be between 0 and 255\n"); return 2;
         }
         shell->should_exit = true; shell->exit_status = status; return status;
+    }
+    if (strcmp(name, "export") == 0 || strcmp(name, "unset") == 0 || is_assignment(name)) {
+        const bool unset = strcmp(name, "unset") == 0;
+        const int first = is_assignment(name) ? 0 : 1;
+        for (int i = first; i < command->argc; ++i) {
+            char key[128];
+            const char *equals = strchr(command->argv[i], '=');
+            const size_t length = equals != NULL ? (size_t)(equals - command->argv[i]) : strlen(command->argv[i]);
+            if (length == 0U || length >= sizeof(key)) { (void)fputs("darkland: invalid variable name\n", output); return 2; }
+            memcpy(key, command->argv[i], length);
+            key[length] = '\0';
+            if (unset) (void)unsetenv(key);
+            else if (equals != NULL && setenv(key, equals + 1, 1) != 0) return 1;
+        }
+        return 0;
     }
     *handled = false; return 0;
 }

@@ -15,7 +15,7 @@ static void test_echo_and_version(dl_shell_t *shell) {
     assert(strcmp(output, "hello world\n") == 0); assert(fclose(stream) == 0);
     stream = tmpfile(); assert(stream != NULL);
     assert(dl_shell_execute(shell, "version", stream) == 0); read_stream(stream, output, sizeof(output));
-    assert(strstr(output, "DARKLAND 0.5.0") != NULL); assert(fclose(stream) == 0);
+    assert(strstr(output, "DARKLAND 0.6.0") != NULL); assert(fclose(stream) == 0);
 }
 static void test_sequences(dl_shell_t *shell) {
     FILE *stream = tmpfile(); assert(stream != NULL);

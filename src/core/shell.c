@@ -46,21 +46,19 @@ int dl_shell_wait_jobs(dl_shell_t *shell, FILE *output) {
 
 bool dl_is_builtin_name(const char *name) {
     static const char *const names[] = {
-        "help", "version", "pwd", "cd", "echo", "jobs", "wait", "kill", "clear", "exit", "dl"
+        "help", "version", "pwd", "cd", "echo", "jobs", "wait", "kill", "clear", "exit", "dl", "export", "unset"
     };
     for (size_t i = 0U; i < sizeof(names) / sizeof(names[0]); ++i)
         if (strcmp(name, names[i]) == 0) return true;
     return false;
 }
 
-int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output) {
-    if (shell == NULL || line == NULL || output == NULL) return 1;
-    dl_shell_reap_jobs(shell, output, true);
+static int run_segment(dl_shell_t *shell, const char *line, FILE *output) {
     dl_parse_result_t parsed;
     char error[256];
-    if (dl_parse_line(line, &parsed, error, sizeof(error)) != 0) {
+    if (dl_parse_expand(line, &parsed, shell->last_status, error, sizeof(error)) != 0) {
         (void)fprintf(output, "darkland: parse error: %s\n", error);
-        return 2;
+        return shell->last_status = 2;
     }
     int status = 0;
     for (size_t i = 0U; i < parsed.count && !shell->should_exit; ++i) {
@@ -79,7 +77,7 @@ int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output) {
         } else if (command->background && dl_is_builtin_name(command->argv[0])) {
             (void)fprintf(output, "darkland: %s: built-ins cannot run in the background\n", command->argv[0]);
             status = 2;
-        } else if (!dl_is_builtin_name(command->argv[0])) {
+        } else if (!dl_is_builtin_name(command->argv[0]) && strchr(command->argv[0], '=') == NULL) {
             status = dl_process_execute(shell, command, output);
         } else {
             FILE *target = output;
@@ -105,4 +103,46 @@ int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output) {
     dl_parse_result_destroy(&parsed);
     (void)fflush(output);
     return shell->should_exit ? shell->exit_status : status;
+}
+
+/* Splits at top-level ; & && || so that each part is expanded right before it runs. */
+int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output) {
+    if (shell == NULL || line == NULL || output == NULL) return 1;
+    dl_shell_reap_jobs(shell, output, true);
+    dl_parse_result_t check;
+    char error[256];
+    if (dl_parse_line(line, &check, error, sizeof(error)) != 0) {
+        (void)fprintf(output, "darkland: parse error: %s\n", error);
+        return shell->last_status = 2;
+    }
+    dl_parse_result_destroy(&check);
+    const size_t length = strlen(line);
+    char part[DL_MAX_LINE_LENGTH + 1U];
+    char quote = '\0', previous = ';';
+    size_t start = 0U;
+    for (size_t i = 0U; i <= length && !shell->should_exit; ++i) {
+        const char c = line[i];
+        if (c == '\\' && quote != '\'' && i + 1U < length) { ++i; continue; }
+        if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+        if (c == '\'' || c == '"') { quote = c; continue; }
+        char op = '\0';
+        size_t width = 1U;
+        if (c == '\0' || c == ';') op = ';';
+        else if (c == '&') { if (line[i + 1U] == '&') { op = 'a'; width = 2U; } else op = '&'; }
+        else if (c == '|' && line[i + 1U] == '|') { op = 'o'; width = 2U; }
+        if (op == '\0') continue;
+        const size_t end = i + (op == '&' ? 1U : 0U);
+        memcpy(part, line + start, end - start);
+        part[end - start] = '\0';
+        const bool skip = (previous == 'a' && shell->last_status != 0) || (previous == 'o' && shell->last_status == 0);
+        if (op == '&' && (previous == 'a' || previous == 'o')) {
+            (void)fputs("darkland: && / || lists cannot run in the background yet\n", output);
+            shell->last_status = 2;
+        } else if (!skip && end > start) (void)run_segment(shell, part, output);
+        previous = op;
+        i += width - 1U;
+        start = i + 1U;
+    }
+    (void)fflush(output);
+    return shell->should_exit ? shell->exit_status : shell->last_status;
 }

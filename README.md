@@ -2,7 +2,7 @@
 
 Advanced Android Command-Line Environment
 
-Version 0.5.0 · Early development · Phases 1–3
+Version 0.6.0 · Early development · Phases 1–3
 
 DARKLAND is an independent C17 command-line environment for Android. It does not require Termux. This milestone includes a modular shell engine, a text-only Android terminal surface, command parsing and process management. A graphical dashboard is intentionally deferred.
 
@@ -29,6 +29,8 @@ Undo only restores files. It cannot reverse what already left the app, such as d
 - Lexer/parser with single and double quotes, escapes, semicolon command sequences and background marker.
 - Pipes (`|`) and redirection (`<`, `>`, `>>`).
 - Undo snapshots with diff.
+- `&&`, `||`, variables (`$VAR`, `${VAR}`, `$?`, `export`, `unset`), `~`, wildcards (`*`, `?`).
+- Persistent history and Tab completion.
 - Built-ins: help, version, pwd, cd, echo, jobs, wait, kill, clear and exit.
 - External commands via fork(), execvp() and waitpid().
 - Background jobs and job-status reaping.
@@ -61,7 +63,7 @@ The debug APK is uploaded as the DARKLAND-debug-APK workflow artifact. The app t
 
 The workflow cross-compiles CLI executables for arm64-v8a and armeabi-v7a. Artifacts are named DARKLAND-CLI-<abi>; they are not APKs. The APK is the normal Android installation path.
 
-## Syntax supported in 0.5.0
+## Syntax supported in 0.6.0
 
     help
     version
@@ -74,7 +76,7 @@ The workflow cross-compiles CLI executables for arm64-v8a and armeabi-v7a. Artif
     kill 12345
     exit 0
 
-Limits: 4096 bytes per input line, 1024 bytes per token, 64 arguments per command, 256 tokens and 32 commands per line.
+Limits: 4096 bytes per input line, 1024 bytes per token, 256 arguments per command, 512 tokens and 32 commands per line.
 
 Numbered redirection (`2>`), background pipelines, variable expansion, globbing, scripting, aliases, persistent history and plugin loading are not included yet.
 
