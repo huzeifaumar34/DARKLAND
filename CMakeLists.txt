@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(DARKLAND VERSION 0.3.0 LANGUAGES C)
+project(DARKLAND VERSION 0.4.0 LANGUAGES C)
 
 option(DARKLAND_BUILD_CLI "Build the standalone DARKLAND CLI executable" ON)
 option(DARKLAND_BUILD_TESTS "Build DARKLAND native tests" ON)
@@ -11,6 +11,8 @@ add_compile_definitions(_POSIX_C_SOURCE=200809L)
 
 add_library(darkland_core STATIC
     src/core/shell.c
+    src/core/repl.c
+    src/builtins/undo.c
     src/parser/lexer.c
     src/parser/parser.c
     src/executor/process.c

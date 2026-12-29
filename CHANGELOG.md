@@ -8,3 +8,9 @@
 - Added Android JNI bridge and text-console APK shell.
 - Added CTest parser and shell integration tests.
 - Added GitHub Actions for Linux, sanitizers, Android APK and Android CLI ABI builds.
+
+## 0.4.0
+- Shell runs on a pseudo-terminal: Ctrl+C, live output, `exit` closes the app.
+- New terminal screen with colors, extra keys and command history.
+- `dl save`, `dl undo`, `dl list` for `~/workspace`.
+- Fixed backslashes inside double quotes.

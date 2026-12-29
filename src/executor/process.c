@@ -65,6 +65,9 @@ int dl_process_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
     const pid_t pid = fork();
     if (pid < 0) { (void)fprintf(output, "darkland: fork: %s\n", strerror(errno)); return 1; }
     if (pid == 0) {
+        if (command->background) (void)setpgid(0, 0);
+        (void)signal(SIGQUIT, SIG_DFL);
+        (void)signal(SIGTSTP, SIG_IGN);
         (void)signal(SIGINT, SIG_DFL);
         (void)signal(SIGTERM, SIG_DFL);
         if (command->background && isatty(fileno(output)) == 0) {

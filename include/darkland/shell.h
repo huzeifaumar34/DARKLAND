@@ -17,6 +17,8 @@ typedef struct {
 } dl_shell_t;
 int dl_shell_init(dl_shell_t *shell, const char *home_directory);
 void dl_shell_destroy(dl_shell_t *shell);
+int dl_repl(dl_shell_t *shell);
+int dl_undo_command(dl_shell_t *shell, const dl_command_t *command, FILE *output);
 int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output);
 void dl_shell_reap_jobs(dl_shell_t *shell, FILE *output, bool announce);
 int dl_shell_wait_jobs(dl_shell_t *shell, FILE *output);

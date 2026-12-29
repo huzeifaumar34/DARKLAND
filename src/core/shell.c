@@ -45,7 +45,7 @@ int dl_shell_wait_jobs(dl_shell_t *shell, FILE *output) {
 
 static bool is_builtin_name(const char *name) {
     static const char *const names[] = {
-        "help", "version", "pwd", "cd", "echo", "jobs", "wait", "kill", "clear", "exit"
+        "help", "version", "pwd", "cd", "echo", "jobs", "wait", "kill", "clear", "exit", "dl"
     };
     for (size_t i = 0U; i < sizeof(names) / sizeof(names[0]); ++i)
         if (strcmp(name, names[i]) == 0) return true;

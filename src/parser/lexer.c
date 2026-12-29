@@ -30,7 +30,8 @@ int dl_lex_line(const char *line, dl_token_list_t *tokens, char *error, size_t e
         const char current = line[i];
         if (quote != '\0') {
             if (current == quote) { quote = '\0'; continue; }
-            if (current == '\\' && quote == '"' && i + 1U < line_length) ++i;
+            if (current == '\\' && quote == '"' && i + 1U < line_length &&
+                strchr("\"\\$`", line[i + 1U]) != NULL) ++i;
             if (word_length >= DL_MAX_TOKEN_LENGTH) return set_error(error, error_size, "token is too long (limit: 1024 bytes)");
             word[word_length++] = line[i];
             word_started = true;

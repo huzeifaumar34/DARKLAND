@@ -14,6 +14,7 @@ static int builtin_help(FILE *output) {
         "  pwd                  Print the current directory\n  cd [directory]       Change the current directory\n"
         "  echo [arguments...]  Print text\n  jobs                 List background jobs\n"
         "  wait                 Wait for active background jobs\n  kill PID             Send SIGTERM to a process\n"
+        "  dl save|undo|list    Snapshots of ~/workspace\n"
         "  clear                Clear the terminal screen\n  exit [status]        Exit DARKLAND\n"
         "Syntax supported: quotes, escapes, ';' and '&'.\nPipes and redirections are planned for a later phase.\n",
         DL_VERSION);
@@ -79,6 +80,7 @@ int dl_builtin_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
         if (getcwd(directory, sizeof(directory)) == NULL) { (void)fprintf(output, "darkland: pwd: %s\n", strerror(errno)); return 1; }
         (void)fprintf(output, "%s\n", directory); return 0;
     }
+    if (strcmp(name, "dl") == 0) return dl_undo_command(shell, command, output);
     if (strcmp(name, "cd") == 0) return builtin_cd(shell, command, output);
     if (strcmp(name, "echo") == 0) {
         for (int i = 1; i < command->argc; ++i) { if (i > 1) (void)fputc(' ', output); (void)fputs(command->argv[i], output); }
