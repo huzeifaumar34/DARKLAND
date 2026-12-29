@@ -1,0 +1,95 @@
+name: Bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: termux-packages repository
+        default: termux/termux-packages
+        required: true
+      ref:
+        description: branch or commit (use a commit SHA to repeat a build)
+        default: master
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE_NAME: dev.darkland
+  ARCH: arm   # armeabi-v7a
+
+jobs:
+  bootstrap:
+    name: apt bootstrap (arm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker image prune -af
+          df -h /
+
+      - name: Fetch termux-packages
+        env:
+          SOURCE: ${{ inputs.repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          git init -q termux-packages
+          cd termux-packages
+          git fetch -q --depth 1 "https://github.com/$SOURCE.git" "$REF"
+          git checkout -q FETCH_HEAD
+          echo "Building from $SOURCE at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set the DARKLAND package name
+        working-directory: termux-packages
+        run: |
+          sed -i "s|^TERMUX_APP__PACKAGE_NAME=\"com\.termux\"|TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"|" scripts/properties.sh
+          grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+          # build-bootstraps.sh passes a variable that is empty outside extract_debs
+          sed -i 's|add_termux_bootstrap_second_stage_files "$package_arch"|add_termux_bootstrap_second_stage_files "$TERMUX_ARCH"|' scripts/build-bootstraps.sh
+
+      - name: Drop optional packages
+        working-directory: termux-packages
+        run: |
+          for name in command-not-found ed dos2unix inetutils lsof nano net-tools patch unzip psmisc; do
+            sed -i "/PACKAGES+=(\"$name\")/s/PACKAGES+=(.*)/:/" scripts/build-bootstraps.sh
+          done
+          bash -n scripts/build-bootstraps.sh
+
+      - name: Build
+        timeout-minutes: 320   # leaves time to upload the log before the job limit
+        working-directory: termux-packages
+        run: |
+          set -o pipefail
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" 2>&1 | tee ../build.log
+
+      - name: Check the archive
+        working-directory: termux-packages
+        run: |
+          unzip -l "bootstrap-$ARCH.zip" > ../contents.txt
+          grep -qE ' bin/apt$' ../contents.txt
+          grep -qE ' bin/bash$' ../contents.txt
+          sha256sum "bootstrap-$ARCH.zip" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-arm
+          path: termux-packages/bootstrap-arm.zip
+          if-no-files-found: error
+
+      # The .deb files will later feed the apt repository.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debs-arm
+          path: termux-packages/output/*.deb
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bootstrap-log
+          path: build.log
+          if-no-files-found: ignore
