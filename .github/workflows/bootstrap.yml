@@ -95,12 +95,20 @@ jobs:
           path: termux-packages/bootstrap-arm.zip
           if-no-files-found: error
 
-      # The .deb files will later feed the apt repository.
+      # The .deb files will later feed the apt repository. Their names contain ':',
+      # which upload-artifact rejects, so they go inside a tar.
+      - name: Pack the .deb files
+        if: always()
+        run: |
+          if compgen -G 'termux-packages/output/*.deb' >/dev/null; then
+            tar -cf debs-arm.tar -C termux-packages/output .
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: debs-arm
-          path: termux-packages/output/*.deb
+          path: debs-arm.tar
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
