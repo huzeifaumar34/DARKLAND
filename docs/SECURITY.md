@@ -13,3 +13,5 @@ External programs inherit the Android sandbox, SELinux domain, UID and environme
 Known limitations: job table is in-memory and limited to 32 entries; background output is not attached to the Android text console; kill sends SIGTERM only; no root bridge, plugin loader, script engine or Linux root filesystem is included; a foreground command that blocks indefinitely occupies the shell worker until it exits.
 
 Do not include secrets, signing keys or personal data in public bug reports. Report reproducible security issues privately where possible.
+
+The app targets SDK 28 so it can execute programs stored in its own data directory. This gives up the Android 10+ protection against running downloaded code, and the APK cannot be published on Google Play.

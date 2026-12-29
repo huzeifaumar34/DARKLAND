@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- Android: targetSdk 28, so that binaries installed in the app data directory can run (needed for the apt bootstrap).
+
 ## 0.6.1
 
 - nanico is now in English (replace prompt: Y/N/A; config key `numbers`).
