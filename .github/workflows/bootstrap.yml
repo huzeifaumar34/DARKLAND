@@ -11,9 +11,14 @@ on:
         description: branch or commit (use a commit SHA to repeat a build)
         default: master
         required: true
+      debs_run_id:
+        description: run id whose debs-arm artifact is reused (skips compiling)
+        default: ''
+        required: false
 
 permissions:
   contents: read
+  actions: read   # to download the artifact of an earlier run
 
 env:
   PACKAGE_NAME: dev.darkland
@@ -86,6 +91,32 @@ jobs:
           for name in command-not-found ed dos2unix inetutils lsof nano net-tools patch unzip psmisc; do
             sed -i "/PACKAGES+=(\"$name\")/s/PACKAGES+=(.*)/:/" scripts/build-bootstraps.sh
           done
+          bash -n scripts/build-bootstraps.sh
+
+      # The container user differs from the runner, so it could not write the
+      # finished archive into the mounted directory.
+      - name: Let the container write here
+        working-directory: termux-packages
+        run: |
+          mkdir -p output
+          chmod a+rwx . output
+
+      - name: Download the .deb files of an earlier run
+        if: inputs.debs_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: debs-arm
+          run-id: ${{ inputs.debs_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Reuse them instead of compiling
+        if: inputs.debs_run_id != ''
+        working-directory: termux-packages
+        run: |
+          tar -xf ../debs-arm.tar -C output
+          ls output/apt_*.deb output/bash_*.deb
+          sed -i 's|build_package "$TERMUX_ARCH" "$package_name" \|\| return $?|:|' scripts/build-bootstraps.sh
+          ! grep -q 'build_package "$TERMUX_ARCH"' scripts/build-bootstraps.sh
           bash -n scripts/build-bootstraps.sh
 
       - name: Build
