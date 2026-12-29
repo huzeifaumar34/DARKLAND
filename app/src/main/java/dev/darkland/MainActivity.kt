@@ -80,29 +80,6 @@ class MainActivity : Activity() {
         button.setTextColor(if (active) Color.rgb(255, 80, 80) else Color.WHITE)
     }
 
-    private fun startShell() {
-        val fd = NativeBridge.start("${applicationInfo.nativeLibraryDir}/libdarklandsh.so", filesDir.absolutePath, 40)
-        if (fd < 0) { view.post { view.output("darkland: could not start the shell") }; return }
-        val pty = ParcelFileDescriptor.adoptFd(fd)
-        terminal = pty
-        view.onSize = { rows, cols -> NativeBridge.resize(pty.fd, rows, cols) }
-        thread(isDaemon = true) {
-            val buffer = CharArray(4096)
-            runCatching {
-                val reader = InputStreamReader(ParcelFileDescriptor.AutoCloseInputStream(pty.dup()), Charsets.UTF_8)
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    val chunk = String(buffer, 0, count)
-                    runOnUiThread { view.output(chunk) }
-                    Thread.sleep(4)
-                }
-            }
-            NativeBridge.reap()
-            runOnUiThread { finish() }
-        }
-    }
-
     private fun key(name: String) {
         when (name) {
             "☰" -> menu()
