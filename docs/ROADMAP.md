@@ -1,18 +1,15 @@
 # DARKLAND roadmap
 
-## 0.3.0 — Phases 1–3
-C17 foundation, CMake, lexer/parser, built-ins, direct process execution, background jobs, wait/kill, text-console APK, JNI and CI.
+Signature feature: **Undo**. CLI only, English only.
 
-## 0.4.x — Phase 4
-Persistent bounded history, controlled environment expansion, aliases and more commands.
+| Version | Scope |
+|---|---|
+| 0.3.0 (current) | Shell core, built-ins, processes, background jobs, APK, CI |
+| 0.4 | Fix `exit` in the app, PTY and Ctrl+C, large and binary output |
+| 0.5 | Pipes, redirection, variables, history |
+| 0.6 | Undo v1: `dl save` / `dl undo` for a work folder |
+| 0.7 | Packages (first settle how to run downloaded binaries on Android) |
+| 0.8 | Undo for the whole environment |
+| Later | `dl why`, `dl new`, `dl recipe` |
 
-## 0.5.x — Phase 5
-Pipes, redirection, completion and scripting.
-
-## 0.6.x — Phase 6
-Plugin manifest/API, plugin trust model, security tests and optional root capability provider disabled by default.
-
-## 1.x — Future Android experience
-Session lifecycle, profiles, custom themes, visual terminal, editor, explorer and monitor.
-
-Milestones are targets. Features are complete only after tests and platform validation.
+Features are complete only after tests and device validation.

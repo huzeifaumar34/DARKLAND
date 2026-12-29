@@ -8,6 +8,19 @@ DARKLAND is an independent C17 command-line environment for Android. It does not
 
 DARKLAND is not a Linux distribution and does not ship a complete userspace. External commands are resolved through the Android process PATH and remain subject to Android application sandboxing and SELinux policy.
 
+## Vision
+
+**Break things freely, go back with one command.**
+
+DARKLAND aims to be a Linux-like command-line environment for Android, inspired by Termux, with **Undo** (environment snapshots) as its signature feature. CLI only for now, in English.
+
+Planned, not implemented yet:
+
+    dl save before-test
+    dl undo
+
+Undo will restore files. It cannot reverse what already left the app, such as data sent over the network.
+
 ## Current capabilities
 
 - C17 shell core and CMake build.
