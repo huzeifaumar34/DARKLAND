@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- nanico is now in English (replace prompt: Y/N/A; config key `numbers`).
+- `exit` no longer waits for background jobs.
+- Line editing: left/right, Home, End, Delete, Ctrl+A and Ctrl+E.
+- Fixed the APK build.
+
 ## 0.6.0
 
 - Added: `&&`, `||`, variables, `export`, `unset`, `~`, `*` and `?`, persistent history, Tab completion.

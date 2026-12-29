@@ -32,7 +32,7 @@ int dl_shell_init(dl_shell_t *shell, const char *home_directory) {
 
 void dl_shell_destroy(dl_shell_t *shell) {
     if (shell == NULL) return;
-    (void)dl_process_wait_all(shell, NULL);
+    dl_process_reap(shell, NULL, false); /* running jobs keep running, as in other shells */
     memset(shell, 0, sizeof(*shell));
 }
 

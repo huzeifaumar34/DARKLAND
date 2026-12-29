@@ -1,12 +1,11 @@
 // ============================================================================
-//  NANICO — editor de texto de terminal, estilo nano, com fechamento automático
+//  NANICO - nano-style terminal text editor with auto-closing pairs
 //
-//  Compilar:   g++ -O2 -std=c++17 -o nanico nanico.cpp
-//  Instalar:   cp nanico /usr/local/bin/        (ou ~/bin, se preferir)
-//  Usar:       nanico arquivo.html      nanico +20 arquivo.py (abre na linha 20)
+//  Build:    g++ -O2 -std=c++17 -o nanico nanico.cpp
+//  Use:      nanico file.html      nanico +20 file.py (opens at line 20)
 //
-//  Sem dependências (não precisa de ncurses): só termios + sequências ANSI.
-//  Dentro do editor, ^G abre a ajuda com todos os atalhos.
+//  No dependencies (no ncurses): just termios + ANSI sequences.
+//  Inside the editor, ^G opens the help with all shortcuts.
 // ============================================================================
 #include <algorithm>
 #include <cerrno>
@@ -31,13 +30,13 @@ using std::string;
 using std::vector;
 
 static const char* VERSION = "2.0";
-static int TAB_STOP = 4;         // largura visual de um TAB
-static int INDENT = 4;           // espaços por nível de indentação
-static const int MSG_SECS = 5;   // quanto tempo a mensagem de status fica na tela
+static int TAB_STOP = 4;         // visual width of a TAB
+static int INDENT = 4;           // spaces per indent level
+static const int MSG_SECS = 5;   // seconds a status message stays on screen
 static const size_t UNDO_MAX = 300;
 
 // ----------------------------------------------------------------------------
-//  Utilidades de texto (UTF-8)
+//  Text utilities (UTF-8)
 // ----------------------------------------------------------------------------
 static bool isCont(unsigned char c) { return (c & 0xC0) == 0x80; }
 
@@ -54,7 +53,7 @@ static int nextChar(const string& s, int i) {
     while (i < n && isCont(s[i])) i++;
     return i;
 }
-static int charWidth(const string& s, size_t i) {  // 0, 1 ou 2 colunas
+static int charWidth(const string& s, size_t i) {  // 0, 1 or 2 columns
     unsigned char c = s[i];
     if (c < 0xC0) return 1;
     int len = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
@@ -72,7 +71,7 @@ static int dispWidth(const string& s) {
     for (size_t i = 0; i < s.size(); i++) if (!isCont(s[i])) w += charWidth(s, i);
     return w;
 }
-static string fitStr(const string& s, int w) {  // corta/preenche até w colunas
+static string fitStr(const string& s, int w) {  // cut or pad to w columns
     string r;
     int cnt = 0;
     for (size_t i = 0; i < s.size() && cnt < w;) {
@@ -86,7 +85,7 @@ static string fitStr(const string& s, int w) {  // corta/preenche até w colunas
     while (cnt < w) { r += ' '; cnt++; }
     return r;
 }
-static string tailStr(const string& s, int w) {  // últimas w colunas
+static string tailStr(const string& s, int w) {  // last w columns
     int total = dispWidth(s);
     if (total <= w) return s;
     int skip = total - w, cnt = 0;
@@ -119,7 +118,7 @@ static int rxToCx(const string& s, int target) {
     }
     return i;
 }
-static string renderLine(const string& s) {  // expande TABs e mostra controles como '?'
+static string renderLine(const string& s) {  // expand TABs and show control chars as '?'
     string r;
     int col = 0;
     for (size_t i = 0; i < s.size(); i++) {
@@ -138,7 +137,7 @@ static termios g_orig;
 static bool g_raw = false;
 static volatile sig_atomic_t g_winch = 0;
 static volatile sig_atomic_t g_kill = 0;
-static void emergency();  // salva cópia de recuperação e sai
+static void emergency();  // save recovery copies and exit
 
 static void rawWrite(const char* s) { ssize_t r = write(STDOUT_FILENO, s, strlen(s)); (void)r; }
 static void writeAll(const string& s) {
@@ -163,10 +162,10 @@ static void enableRaw() {
     raw.c_cflag |= CS8;
     raw.c_lflag &= ~(ECHO | ICANON | IEXTEN | ISIG);
     raw.c_cc[VMIN] = 0;
-    raw.c_cc[VTIME] = 1;  // read() devolve 0 após 0,1 s sem tecla
+    raw.c_cc[VTIME] = 1;  // read() returns 0 after 0.1 s without a key
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
     g_raw = true;
-    rawWrite("\x1b[?1049h\x1b[?2004h");  // tela alternativa + colar protegido (bracketed paste)
+    rawWrite("\x1b[?1049h\x1b[?2004h");  // alternate screen + bracketed paste
 }
 static void onWinch(int) { g_winch = 1; }
 static void onFatal(int sig) { g_kill = sig; }
@@ -177,7 +176,7 @@ static void getSize(int& rows, int& cols) {
 }
 
 // ----------------------------------------------------------------------------
-//  Teclas
+//  Keys
 // ----------------------------------------------------------------------------
 enum Key {
     K_NONE = 0, K_TAB = 9, K_ENTER = 13, K_ESC = 27, K_BACKSPACE = 127,
@@ -236,7 +235,7 @@ static Input readInput() {
             else if (d == 'D') in.key = K_LEFT;
             return in;
         }
-        return in;  // Alt+tecla: ignorado
+        return in;  // Alt+key: ignored
     }
     if (c == 10 || c == 13) { in.key = K_ENTER; in.text = string(1, (char)c); return in; }
     if (c == 8) { in.key = K_BACKSPACE; return in; }
@@ -252,12 +251,12 @@ static Input readInput() {
         return in;
     }
     if (c >= 32 && c != 127) { in.key = K_CHAR; in.text = string(1, (char)c); return in; }
-    in.key = c;  // TAB, Backspace(127) e demais Ctrl+letra
+    in.key = c;  // TAB, Backspace(127) and other Ctrl+letter
     return in;
 }
 
 // ----------------------------------------------------------------------------
-//  Linguagens e realce de sintaxe
+//  Languages and syntax highlighting
 // ----------------------------------------------------------------------------
 enum { HL_NORMAL = 0, HL_COMMENT = 90, HL_KEYWORD = 35, HL_TYPE = 36, HL_STRING = 32,
        HL_NUMBER = 33, HL_TAG = 94, HL_PREPROC = 95 };
@@ -354,7 +353,7 @@ static vector<unsigned char> highlightLine(const string& r, const LangDef* L, in
     if (!L) return h;
     int i = 0;
     static const char* ENDS[] = {"", "*/", "\"\"\"", "\'\'\'", "-->", "`"};
-    // pinta até o fim do bloco 'kind'; se não fechar, o estado segue para a próxima linha
+    // paint to the end of block 'kind'; if unclosed, the state carries to the next line
     auto span = [&](int from, int skip, int kind) {
         size_t e = r.find(ENDS[kind], from + skip);
         int end = e == string::npos ? n : (int)(e + strlen(ENDS[kind]));
@@ -468,18 +467,18 @@ struct Editor {
     static inline string clip, tag;
     static inline bool clipLines = true, numbers = true;
     bool cutChain = false, sel = false;
-    int ax = 0, ay = 0, request = 0;  // âncora da seleção; 1 = próximo, 2 = abrir
+    int ax = 0, ay = 0, request = 0;  // selection anchor; request: 1 = next, 2 = open
     string lastSearch;
     int wantRx = -1;
     bool prompting = false; string promptLabel, promptInput;
     vector<Snapshot> undo, redo;
-    int lastEdit = 0;  // 0 nenhum, 1 digitando, 2 apagando
+    int lastEdit = 0;  // 0 none, 1 typing, 2 deleting
     bool inPaste = false, pasteLastCR = false;
 
-    // ---- mensagens ----
+    // ---- messages ----
     void setMsg(const string& m) { msg = m; msgTime = time(nullptr); msgShown = true; }
 
-    // ---- arquivo / linguagem ----
+    // ---- file / language ----
     void detectLang() {
         size_t slash = filename.find_last_of('/');
         base = slash == string::npos ? filename : filename.substr(slash + 1);
@@ -497,12 +496,12 @@ struct Editor {
         detectLang();
         FILE* f = fopen(path.c_str(), "rb");
         if (!f) {
-            if (errno == ENOENT) { setMsg("Novo arquivo"); return true; }
+            if (errno == ENOENT) { setMsg("New file"); return true; }
             err = strerror(errno);
             return false;
         }
         struct stat st;
-        if (fstat(fileno(f), &st) == 0 && S_ISDIR(st.st_mode)) { fclose(f); err = "é um diretório"; return false; }
+        if (fstat(fileno(f), &st) == 0 && S_ISDIR(st.st_mode)) { fclose(f); err = "is a directory"; return false; }
         string data;
         char buf[65536];
         size_t n;
@@ -529,9 +528,9 @@ struct Editor {
     bool writeFile(const string& name) {
         string data;
         for (auto& l : lines) { data += l; data += crlf ? "\r\n" : "\n"; }
-        auto fail = [&]() { setMsg(string("Erro ao salvar: ") + strerror(errno)); return false; };
+        auto fail = [&]() { setMsg(string("Save failed: ") + strerror(errno)); return false; };
         string target = name;
-        if (char* real = realpath(name.c_str(), nullptr)) { target = real; free(real); }  // preserva links simbólicos
+        if (char* real = realpath(name.c_str(), nullptr)) { target = real; free(real); }  // keep symbolic links
         struct stat st;
         bool exists = stat(target.c_str(), &st) == 0;
         if (exists && !S_ISREG(st.st_mode)) { errno = EINVAL; return fail(); }
@@ -557,19 +556,19 @@ struct Editor {
     bool save(bool ask) {
         string name = filename;
         if (ask || name.empty()) {
-            auto n = prompt("Salvar como: ", filename);
-            if (!n || n->empty()) { setMsg("Cancelado"); return false; }
+            auto n = prompt("Save as: ", filename);
+            if (!n || n->empty()) { setMsg("Cancelled"); return false; }
             name = *n;
             struct stat st;
             if (name != filename && stat(name.c_str(), &st) == 0) {
-                int a = askYNC("Arquivo já existe. Sobrescrever? (S/N)");
-                if (a != 1) { setMsg("Cancelado"); return false; }
+                int a = askYNC("File exists. Overwrite? (Y/N)");
+                if (a != 1) { setMsg("Cancelled"); return false; }
             }
         }
         if (!writeFile(name)) return false;
         if (name != filename) { filename = name; detectLang(); }
         dirty = false;
-        setMsg("Gravado: " + std::to_string(lines.size()) + (lines.size() == 1 ? " linha" : " linhas"));
+        setMsg("Saved: " + std::to_string(lines.size()) + (lines.size() == 1 ? " line" : " lines"));
         return true;
     }
 
@@ -590,11 +589,11 @@ struct Editor {
             if (in.key == K_BACKSPACE) {
                 if (!promptInput.empty()) promptInput.erase(prevChar(promptInput, (int)promptInput.size()));
             } else if (in.key == K_CHAR) promptInput += in.text;
-            else if (in.key == 21) promptInput.clear();  // ^U limpa
+            else if (in.key == 21) promptInput.clear();  // ^U clears
         }
     }
 
-    int askYNC(const string& q, bool all = false) {  // 2 = todas  // 1 = sim, 0 = não, -1 = cancelar
+    int askYNC(const string& q, bool all = false) {  // 2 = all, 1 = yes, 0 = no, -1 = cancel
         prompting = true; promptLabel = q + " "; promptInput.clear();
         bool need = true;
         int result = -2;
@@ -606,16 +605,16 @@ struct Editor {
             need = true;
             if (in.key == K_CHAR && in.text.size() == 1) {
                 char c = (char)tolower((unsigned char)in.text[0]);
-                if (c == 's' || c == 'y') result = 1;
+                if (c == 'y') result = 1;
                 else if (c == 'n') result = 0;
-                else if (c == 't' && all) result = 2;
+                else if (c == 'a' && all) result = 2;
             } else if (in.key == K_ESC || in.key == 3 || in.key == 7) result = -1;
         }
         prompting = false;
         return result;
     }
 
-    // ---- desfazer / refazer ----
+    // ---- undo / redo ----
     void pushUndo(int kind) {
         if (kind != 0 && kind == lastEdit) { dirty = true; return; }
         undo.push_back({lines, cx, cy});
@@ -628,25 +627,25 @@ struct Editor {
         dirty = true;
     }
     void doUndo() {
-        if (undo.empty()) { setMsg("Nada para desfazer"); return; }
+        if (undo.empty()) { setMsg("Nothing to undo"); return; }
         redo.push_back({lines, cx, cy});
         Snapshot s = std::move(undo.back());
         undo.pop_back();
         lines = std::move(s.lines); cx = s.cx; cy = s.cy;
         dirty = true; lastEdit = 0;
-        setMsg("Desfeito");
+        setMsg("Undone");
     }
     void doRedo() {
-        if (redo.empty()) { setMsg("Nada para refazer"); return; }
+        if (redo.empty()) { setMsg("Nothing to redo"); return; }
         undo.push_back({lines, cx, cy});
         Snapshot s = std::move(redo.back());
         redo.pop_back();
         lines = std::move(s.lines); cx = s.cx; cy = s.cy;
         dirty = true; lastEdit = 0;
-        setMsg("Refeito");
+        setMsg("Redone");
     }
 
-    // ---- edição básica ----
+    // ---- basic editing ----
     void insertText(const string& t) { lines[cy].insert(cx, t); cx += (int)t.size(); }
     void splitLineRaw() {
         string rest = lines[cy].substr(cx);
@@ -660,7 +659,7 @@ struct Editor {
                (a == '"' && b == '"') || (a == '\'' && b == '\'') || (a == '`' && b == '`');
     }
 
-    // Digitação com fechamento automático
+    // Typing with auto-closing
     void typeChar(const string& t) {
         pushUndo(1);
         if (t.size() > 1) { insertText(t); return; }
@@ -680,8 +679,8 @@ struct Editor {
             return;
         }
         if (strchr(closers, ch)) {
-            if (next == ch) { cx++; return; }  // pula o fechamento que já existe
-            if (ch == '}' && cx > 0 && ln.find_first_not_of(' ') >= (size_t)cx) {  // desindenta ao fechar bloco
+            if (next == ch) { cx++; return; }  // skip the closer that is already there
+            if (ch == '}' && cx > 0 && ln.find_first_not_of(' ') >= (size_t)cx) {  // dedent when closing a block
                 int n = std::min(cx, INDENT);
                 ln.erase(cx - n, n);
                 cx -= n;
@@ -693,7 +692,7 @@ struct Editor {
             if (!pairQuotes) { ln.insert(cx, 1, ch); cx++; return; }
             if (next == ch) { cx++; return; }
             if (lang && lang->name == "Python" && ch != '`' && cx >= 2 && ln[cx - 1] == ch && ln[cx - 2] == ch &&
-                !(cx >= 3 && ln[cx - 3] == ch)) {  // """ ou ''' do Python
+                !(cx >= 3 && ln[cx - 3] == ch)) {  // Python """ or '''
                 ln.insert(cx, string(4, ch)); cx++;
                 return;
             }
@@ -725,7 +724,7 @@ struct Editor {
         ln.insert(cx, 1, ch); cx++;
     }
 
-    // Retorna o nome da última tag aberta (não-void) que termina em 'before', ou ""
+    // Name of the last open (non-void) tag ending in 'before', or ""
     string openTagBefore(const string& before) const {
         size_t te = before.find_last_not_of(" \t");
         if (te == string::npos || before[te] != '>') return "";
@@ -792,7 +791,7 @@ struct Editor {
         }
         string& ln = lines[cy];
         if (cx < (int)ln.size() && isPair(ln[cx - 1], ln[cx])) { ln.erase(cx - 1, 2); cx--; return; }
-        if (ln.find_first_not_of(' ') >= (size_t)cx) {  // só espaços à esquerda: apaga um "nível"
+        if (ln.find_first_not_of(' ') >= (size_t)cx) {  // only spaces to the left: delete one level
             int n = cx % INDENT == 0 ? INDENT : cx % INDENT;
             ln.erase(cx - n, n);
             cx -= n;
@@ -857,7 +856,7 @@ struct Editor {
         lines.erase(lines.begin() + y0 + 1, lines.begin() + y1 + 1);
         cy = y0; cx = x0; sel = false;
     }
-    void blockOp(int key) {  // Tab, Shift+Tab ou comentar em todas as linhas marcadas
+    void blockOp(int key) {  // Tab, Shift+Tab or comment on all marked lines
         int y0, x0, y1, x1; bounds(y0, x0, y1, x1);
         if (x1 == 0 && y1 > y0) y1--;
         if (key == 17 && (!lang || lang->lineComment.empty())) { toggleComment(); return; }
@@ -899,7 +898,7 @@ struct Editor {
         cx = 0;
     }
     void pasteClip() {
-        if (clip.empty()) { setMsg("Área de transferência vazia"); return; }
+        if (clip.empty()) { setMsg("Clipboard is empty"); return; }
         pushUndo(0);
         if (!clipLines) {
             for (char c : clip) { if (c == '\n') splitLineRaw(); else insertText(string(1, c)); }
@@ -917,7 +916,7 @@ struct Editor {
         cy += (int)ins.size();
     }
 
-    // ---- colar (bracketed paste): texto cru, sem fechamento automático ----
+    // ---- bracketed paste: raw text, no auto-closing ----
     void handlePaste(const Input& k) {
         if (k.key == K_PASTE_END) { inPaste = false; return; }
         if (k.key == K_CHAR) { insertText(k.text); pasteLastCR = false; }
@@ -928,7 +927,7 @@ struct Editor {
         } else if (k.key == K_TAB) { insertText("\t"); pasteLastCR = false; }
     }
 
-    // ---- movimento ----
+    // ---- movement ----
     void moveLeft() {
         if (cx > 0) cx = prevChar(lines[cy], cx);
         else if (cy > 0) { cy--; cx = (int)lines[cy].size(); }
@@ -969,8 +968,8 @@ struct Editor {
     }
 
     void search() {
-        auto q = prompt("Buscar" + (lastSearch.empty() ? string() : " [" + lastSearch + "]") + ": ");
-        if (!q) { setMsg("Cancelado"); return; }
+        auto q = prompt("Search" + (lastSearch.empty() ? string() : " [" + lastSearch + "]") + ": ");
+        if (!q) { setMsg("Cancelled"); return; }
         if (q->empty()) { if (lastSearch.empty()) return; q = lastSearch; }
         lastSearch = *q;
         string needle = lowerAscii(*q);
@@ -982,19 +981,19 @@ struct Editor {
             if (k == 0) start = std::min((size_t)cx + 1, hay.size());
             size_t pos = hay.find(needle, start);
             if (pos != string::npos) {
-                bool voltou = (k == n || y < cy);
+                bool wrapped = (k == n || y < cy);
                 cy = y; cx = (int)pos;
-                if (voltou) setMsg("Voltou ao início");
+                if (wrapped) setMsg("Wrapped to the top");
                 return;
             }
         }
-        setMsg("\"" + *q + "\" não encontrado");
+        setMsg("\"" + *q + "\" not found");
     }
 
     void replace() {
-        auto q = prompt("Substituir: ");
+        auto q = prompt("Replace: ");
         if (!q || q->empty()) return;
-        auto r = prompt("Por: ");
+        auto r = prompt("With: ");
         if (!r) return;
         string needle = lowerAscii(*q);
         bool all = false, saved = false;
@@ -1003,8 +1002,8 @@ struct Editor {
             size_t pos = 0;
             while ((pos = lowerAscii(lines[y]).find(needle, pos)) != string::npos) {
                 cy = y; cx = (int)pos;
-                int a = all ? 1 : askYNC("Substituir esta? (S/N/T=todas, ESC=parar)", true);
-                if (a == -1) { setMsg(std::to_string(count) + " substituição(ões)"); return; }
+                int a = all ? 1 : askYNC("Replace this one? (Y/N/A=all, ESC=stop)", true);
+                if (a == -1) { setMsg(std::to_string(count) + " replaced"); return; }
                 if (a == 0) { pos += needle.size(); continue; }
                 if (a == 2) all = true;
                 if (!saved) { pushUndo(0); saved = true; }
@@ -1013,11 +1012,11 @@ struct Editor {
                 count++;
             }
         }
-        setMsg(std::to_string(count) + " substituição(ões)");
+        setMsg(std::to_string(count) + " replaced");
     }
 
     void toggleComment() {
-        if (!lang || lang->lineComment.empty()) { setMsg("Sem comentário de linha para este tipo"); return; }
+        if (!lang || lang->lineComment.empty()) { setMsg("No line comment for this file type"); return; }
         const string& m = lang->lineComment;
         size_t p = lines[cy].find_first_not_of(" \t");
         if (p != string::npos) {
@@ -1033,7 +1032,7 @@ struct Editor {
         cx = rxToCx(lines[cy], cxToRx(lines[cy], cx));
     }
 
-    // par do parêntese sob o cursor (busca até 2000 linhas)
+    // matching bracket under the cursor (searches up to 2000 lines)
     bool findMatch(int& my, int& mx) const {
         if (cx >= (int)lines[cy].size()) return false;
         const string br = "([{)]}";
@@ -1053,7 +1052,7 @@ struct Editor {
     }
 
     void gotoLine() {
-        auto s = prompt("Ir para a linha: ");
+        auto s = prompt("Go to line: ");
         if (!s || s->empty()) return;
         int n = atoi(s->c_str());
         if (n < 1) n = 1;
@@ -1062,62 +1061,62 @@ struct Editor {
     }
 
     void showPos() {
-        setMsg("linha " + std::to_string(cy + 1) + "/" + std::to_string(lines.size()) + ", coluna " +
+        setMsg("line " + std::to_string(cy + 1) + "/" + std::to_string(lines.size()) + ", column " +
                std::to_string(cxToRx(lines[cy], cx) + 1));
     }
 
     void quit() {
         if (dirty) {
-            int a = askYNC("Salvar alterações? (S=sim, N=não, ESC=cancelar)");
-            if (a == -1) { setMsg("Cancelado"); return; }
+            int a = askYNC("Save changes? (Y=yes, N=no, ESC=cancel)");
+            if (a == -1) { setMsg("Cancelled"); return; }
             if (a == 1 && !save(false)) return;
         }
         quitting = true;
     }
 
-    // ---- ajuda ----
+    // ---- help ----
     void showHelp() {
         static const vector<string> H = {
-            "NANICO " + string(VERSION) + " - atalhos",
+            "NANICO " + string(VERSION) + " - shortcuts",
             "",
-            "ARQUIVO",
-            " ^S  Salvar",
-            " ^O  Salvar como...",
-            " ^X  Sair",
+            "FILE",
+            " ^S  Save",
+            " ^O  Save as...",
+            " ^X  Exit",
             "",
-            "EDICAO",
-            " ^K  Cortar linha(s)",
-            " ^U  Colar",
-            " ^Z  Desfazer",
-            " ^Y  Refazer",
-            " Tab / Shift+Tab  indenta / desindenta",
+            "EDITING",
+            " ^K  Cut line(s)",
+            " ^U  Paste",
+            " ^Z  Undo",
+            " ^Y  Redo",
+            " Tab / Shift+Tab  indent / dedent",
             "",
-            "NAVEGACAO",
-            " ^W  Buscar (Enter repete)",
-            " ^R  Substituir",
-            " ^Q  Comentar/descomentar",
-            " ^B  Marcar selecao (ESC cancela)",
-            "     ^C copia, ^K corta, Tab indenta",
-            " ^P  Abrir outro arquivo",
-            " ^F  Proximo arquivo",
-            " ^T  ou ^_  Ir para a linha",
-            " ^A  Inicio da linha",
-            " ^E  Fim da linha",
-            " PgUp/PgDn ou ^V  Pagina",
-            " Ctrl+setas  Palavra",
-            " ^L  Numeros de linha liga/desliga",
-            " ^C  Posicao do cursor",
+            "NAVIGATION",
+            " ^W  Find (Enter repeats)",
+            " ^R  Replace",
+            " ^Q  Comment / uncomment",
+            " ^B  Mark selection (ESC cancels)",
+            "     ^C copies, ^K cuts, Tab indents",
+            " ^P  Open another file",
+            " ^F  Next file",
+            " ^T  or ^_  Go to line",
+            " ^A  Start of line",
+            " ^E  End of line",
+            " PgUp/PgDn or ^V  Page",
+            " Ctrl+arrows  Word",
+            " ^L  Line numbers on/off",
+            " ^C  Cursor position",
             "",
-            "FECHAMENTO AUTOMATICO",
-            " ( [ { \" ' `  fecham sozinhos",
-            " <div>  vira  <div></div>",
+            "AUTO-CLOSING",
+            " ( [ { \" ' `  close themselves",
+            " <div>  becomes  <div></div>",
             "   (html, xml, jsx, vue, php)",
-            " Backspace no meio do par",
-            "   apaga os dois",
-            " Enter entre { } ou entre",
-            "   <tag></tag> abre bloco",
-            " \"\"\" fecha em Python",
-            " Colar texto nao dispara nada",
+            " Backspace inside a pair",
+            "   deletes both",
+            " Enter between { } or",
+            "   <tag></tag> opens a block",
+            " \"\"\" closes in Python",
+            " Pasting text triggers nothing",
             "",
         };
         size_t pos = 0;
@@ -1129,7 +1128,7 @@ struct Editor {
                 out += "\x1b[" + std::to_string(i + 1) + ";1H" + fitStr(H[pos + i], cols).substr(0, std::string::npos);
             bool more = pos + per < H.size();
             out += "\x1b[" + std::to_string(rows) + ";1H\x1b[7m" +
-                   fitStr(more ? " Espaco: proxima pagina | outra tecla: voltar" : " Pressione uma tecla para voltar", cols) +
+                   fitStr(more ? " Space: next page | other key: back" : " Press any key to go back", cols) +
                    "\x1b[0m";
             writeAll(out);
             Input in;
@@ -1138,13 +1137,13 @@ struct Editor {
                 if (in.key != K_NONE) break;
                 if (pollResize()) break;
             }
-            if (in.key == K_NONE) continue;  // redimensionou
+            if (in.key == K_NONE) continue;  // resized
             if (more && in.key == K_CHAR && in.text == " ") { pos += per; continue; }
             break;
         }
     }
 
-    // ---- desenho ----
+    // ---- drawing ----
     int gutterWidth() const {
         if (!numbers) return 0;
         int w = digitsOf((int)lines.size()) + 1;
@@ -1199,16 +1198,16 @@ struct Editor {
         int width = cols - gw;
         string out = "\x1b[?25l\x1b[H";
 
-        // título
+        // title
         int rx = cxToRx(lines[cy], cx);
-        string left = " Nanico " + tag + " " + (filename.empty() ? string("[Sem nome]") : filename) + (dirty ? " *" : "");
+        string left = " Nanico " + tag + " " + (filename.empty() ? string("[No name]") : filename) + (dirty ? " *" : "");
         string right = (lang && cols >= 45 ? lang->name + "  " : string()) + "L" + std::to_string(cy + 1) + "/" +
                        std::to_string(lines.size()) + " C" + std::to_string(rx + 1) + " ";
         int rw = dispWidth(right);
         string title = fitStr(left, std::max(0, cols - rw)) + right;
         out += "\x1b[7m" + fitStr(title, cols) + "\x1b[0m";
 
-        // texto
+        // text
         int my = -1, mx = 0;
         findMatch(my, mx);
         int st = 0;
@@ -1232,7 +1231,7 @@ struct Editor {
             out += "\x1b[K";
         }
 
-        // mensagem / prompt
+        // message / prompt
         out += "\x1b[" + std::to_string(rows - 1) + ";1H\x1b[K";
         int promptCol = 0;
         if (prompting) {
@@ -1243,9 +1242,9 @@ struct Editor {
             out += "\x1b[1m" + fitStr("[ " + msg + " ]", std::min(cols, dispWidth(msg) + 4)) + "\x1b[0m";
         }
 
-        // barra de atalhos
+        // shortcut bar
         out += "\x1b[" + std::to_string(rows) + ";1H\x1b[7m" +
-               fitStr(" ^G Ajuda  ^O Salvar  ^X Sair  ^W Buscar  ^K Cortar  ^U Colar  ^Z Desfazer", cols) + "\x1b[0m";
+               fitStr(" ^G Help  ^S Save  ^X Exit  ^W Find  ^K Cut  ^U Paste  ^Z Undo", cols) + "\x1b[0m";
 
         // cursor
         if (prompting) out += "\x1b[" + std::to_string(rows - 1) + ";" + std::to_string(promptCol + 1) + "H";
@@ -1254,7 +1253,7 @@ struct Editor {
         writeAll(out);
     }
 
-    // ---- laço principal ----
+    // ---- main loop ----
     void process(const Input& k) {
         if (inPaste) { handlePaste(k); return; }
         if (k.key == K_PASTE_BEGIN) { if (sel) deleteSel(); pushUndo(0); inPaste = true; pasteLastCR = false; wantRx = -1; return; }
@@ -1266,10 +1265,10 @@ struct Editor {
         if (!vertical) wantRx = -1;
         if (k.key != 11) cutChain = false;
         msgShown = false;
-        if (k.key == 2) { sel = !sel; ax = cx; ay = cy; setMsg(sel ? "Marcando (ESC cancela)" : ""); return; }
+        if (k.key == 2) { sel = !sel; ax = cx; ay = cy; setMsg(sel ? "Marking (ESC cancels)" : ""); return; }
         if (sel) {
             if (k.key == K_ESC) { sel = false; return; }
-            if (k.key == 3) { copySel(); sel = false; setMsg("Copiado"); return; }
+            if (k.key == 3) { copySel(); sel = false; setMsg("Copied"); return; }
             if (k.key == 11) { copySel(); deleteSel(); return; }
             if (k.key == K_BACKSPACE || k.key == K_DEL || k.key == 4) { deleteSel(); return; }
             if (k.key == K_TAB || k.key == K_STAB || k.key == 17) { blockOp(k.key); return; }
@@ -1306,7 +1305,7 @@ struct Editor {
             case 7: showHelp(); break;              // ^G
             case 12: numbers = !numbers; break;  // ^L
             case 3: showPos(); break;               // ^C
-            case 20: case 31: gotoLine(); break;    // ^T ou ^_
+            case 20: case 31: gotoLine(); break;    // ^T or ^_
             case 18: replace(); break;              // ^R
             case 17: toggleComment(); break;        // ^Q
             default: break;
@@ -1337,7 +1336,7 @@ static void emergency() {
         Editor& d = *g_docs[i];
         if (!d.dirty) continue;
         string base = d.filename.empty() ? string("nanico") : d.filename;
-        d.writeFile(base + ".salvo-" + std::to_string(time(nullptr)) + "-" + std::to_string(i));
+        d.writeFile(base + ".recover-" + std::to_string(time(nullptr)) + "-" + std::to_string(i));
     }
     disableRaw();
     _exit(128 + sig);
@@ -1350,7 +1349,7 @@ static bool openDoc(const string& path, string& err) {
     return true;
 }
 
-static void loadConfig() {  // ~/.nanicorc: tab=4, indent=4, numeros=1
+static void loadConfig() {  // ~/.nanicorc: tab=4, indent=4, numbers=1
     const char* home = getenv("HOME");
     if (!home) return;
     FILE* f = fopen((string(home) + "/.nanicorc").c_str(), "r");
@@ -1360,7 +1359,7 @@ static void loadConfig() {  // ~/.nanicorc: tab=4, indent=4, numeros=1
         int v;
         if (sscanf(line, " tab = %d", &v) == 1) TAB_STOP = std::max(1, std::min(16, v));
         else if (sscanf(line, " indent = %d", &v) == 1) INDENT = std::max(1, std::min(16, v));
-        else if (sscanf(line, " numeros = %d", &v) == 1) Editor::numbers = v != 0;
+        else if (sscanf(line, " numbers = %d", &v) == 1) Editor::numbers = v != 0;
     }
     fclose(f);
 }
@@ -1370,18 +1369,18 @@ int main(int argc, char** argv) {
     int startLine = 0;
     for (int i = 1; i < argc; i++) {
         string a = argv[i];
-        if (a == "-v" || a == "--versao" || a == "--version") { printf("nanico %s\n", VERSION); return 0; }
-        if (a == "-h" || a == "--ajuda" || a == "--help") {
-            printf("Nanico %s - editor de texto estilo nano, com fechamento automatico.\n"
-                   "Uso: nanico [+LINHA] [arquivo]\n"
-                   "Dentro do editor, ^G mostra os atalhos.\n", VERSION);
+        if (a == "-v" || a == "--version") { printf("nanico %s\n", VERSION); return 0; }
+        if (a == "-h" || a == "--help") {
+            printf("Nanico %s - nano-style text editor with auto-closing pairs.\n"
+                   "Usage: nanico [+LINE] [file]\n"
+                   "Inside the editor, ^G shows the shortcuts.\n", VERSION);
             return 0;
         }
         if (a.size() > 1 && a[0] == '+' && isdigit((unsigned char)a[1])) startLine = atoi(a.c_str() + 1);
         else paths.push_back(a);
     }
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
-        fprintf(stderr, "nanico: precisa rodar em um terminal.\n");
+        fprintf(stderr, "nanico: must run in a terminal.\n");
         return 1;
     }
     loadConfig();
@@ -1415,13 +1414,13 @@ int main(int argc, char** argv) {
         E.request = 0;
         if (req == 1) at = (at + 1) % g_docs.size();
         else {
-            auto p = E.prompt("Abrir: ");
+            auto p = E.prompt("Open: ");
             if (!p || p->empty()) continue;
             size_t i = 0;
             while (i < g_docs.size() && g_docs[i]->filename != *p) i++;
             string err;
             if (i < g_docs.size() || openDoc(*p, err)) at = i;
-            else E.setMsg("Erro: " + err);
+            else E.setMsg("Error: " + err);
         }
     }
     disableRaw();
