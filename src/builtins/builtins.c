@@ -8,16 +8,13 @@
 #include <string.h>
 #include <unistd.h>
 static int builtin_help(FILE *output) {
-    (void)fprintf(output,
-        "DARKLAND %s - Android command-line environment\nBuilt-ins:\n"
-        "  help                 Show this help\n  version              Show version information\n"
-        "  pwd                  Print the current directory\n  cd [directory]       Change the current directory\n"
-        "  echo [arguments...]  Print text\n  jobs                 List background jobs\n"
-        "  wait                 Wait for active background jobs\n  kill PID             Send SIGTERM to a process\n"
-        "  dl save|undo|list    Snapshots of ~/workspace\n"
-        "  clear                Clear the terminal screen\n  exit [status]        Exit DARKLAND\n"
-        "Syntax supported: quotes, escapes, ';' and '&'.\nPipes and redirections are planned for a later phase.\n",
-        DL_VERSION);
+    (void)fputs("DARKLAND " DL_VERSION "\n"
+        "cd pwd echo clear exit version help\n"
+        "jobs wait kill     background jobs (&)\n"
+        "nanico FILE        text editor (^G help)\n"
+        "dl save [name]     snapshot ~/workspace\n"
+        "dl undo [name]     restore it\n"
+        "dl list            list snapshots\n", output);
     return 0;
 }
 static int builtin_cd(dl_shell_t *shell, const dl_command_t *command, FILE *output) {

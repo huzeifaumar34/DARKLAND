@@ -14,3 +14,8 @@
 - New terminal screen with colors, extra keys and command history.
 - `dl save`, `dl undo`, `dl list` for `~/workspace`.
 - Fixed backslashes inside double quotes.
+
+## 0.4.1
+- Type directly in the terminal; two rows of extra keys; shorter prompt.
+- nanico text editor built in.
+- Line history with up/down; clearer messages.

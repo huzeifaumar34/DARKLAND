@@ -1,5 +1,6 @@
 #include "darkland/shell.h"
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -39,6 +40,14 @@ int dl_undo_command(dl_shell_t *shell, const dl_command_t *command, FILE *out) {
     (void)snprintf(last, sizeof(last), "%s/.darkland/last", shell->home);
     (void)mkdir(work, 0700); (void)mkdir(data, 0700); (void)mkdir(snaps, 0700);
 
+    if (strcmp(action, "list") == 0) {
+        DIR *dir = opendir(snaps);
+        int count = 0;
+        const struct dirent *entry;
+        while (dir != NULL && (entry = readdir(dir)) != NULL) if (entry->d_name[0] != '.') ++count;
+        if (dir != NULL) (void)closedir(dir);
+        if (count == 0) { (void)fputs("no snapshots yet (use: dl save)\n", out); return 0; }
+    }
     if (strcmp(action, "list") == 0) return run("ls", "-1", snaps, NULL) == 0 ? 0 : 1;
 
     char saved[80] = "";

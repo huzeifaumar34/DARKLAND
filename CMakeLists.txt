@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(DARKLAND VERSION 0.4.0 LANGUAGES C)
+project(DARKLAND VERSION 0.4.1 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(DARKLAND_BUILD_CLI "Build the standalone DARKLAND CLI executable" ON)
 option(DARKLAND_BUILD_TESTS "Build DARKLAND native tests" ON)
@@ -7,12 +9,13 @@ option(DARKLAND_BUILD_TESTS "Build DARKLAND native tests" ON)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
-add_compile_definitions(_POSIX_C_SOURCE=200809L)
+add_compile_definitions($<$<COMPILE_LANGUAGE:C>:_POSIX_C_SOURCE=200809L>)
 
 add_library(darkland_core STATIC
     src/core/shell.c
     src/core/repl.c
     src/builtins/undo.c
+    src/editor/nanico_entry.cpp
     src/parser/lexer.c
     src/parser/parser.c
     src/executor/process.c
@@ -20,7 +23,7 @@ add_library(darkland_core STATIC
 )
 set_target_properties(darkland_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(darkland_core PUBLIC include)
-target_compile_options(darkland_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes)
+target_compile_options(darkland_core PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;-Wpedantic;-Wconversion;-Wshadow;-Wstrict-prototypes>")
 
 if(DARKLAND_BUILD_CLI)
     add_executable(darkland-cli src/main.c)

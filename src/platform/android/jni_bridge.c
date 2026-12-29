@@ -1,7 +1,9 @@
 #include <jni.h>
 #include "darkland/shell.h"
+#include <limits.h>
 #include <pty.h>
 #include <stdlib.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -18,7 +20,9 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring home_dir
     if (pid == 0) {
         static dl_shell_t shell;
         char work[DL_MAX_LINE_LENGTH];
-        (void)setenv("TERM", "dumb", 1);
+        (void)setenv("TERM", "xterm", 1);
+        static char real_home[PATH_MAX];
+        if (realpath(home, real_home) != NULL) home = real_home;
         if (dl_shell_init(&shell, home) != 0) _exit(1);
         (void)snprintf(work, sizeof(work), "%s/workspace", home);
         (void)mkdir(work, 0700);
@@ -35,4 +39,11 @@ JNIEXPORT void JNICALL
 Java_dev_darkland_NativeBridge_reap(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     while (waitpid(-1, NULL, WNOHANG) > 0) {}
+}
+
+JNIEXPORT void JNICALL
+Java_dev_darkland_NativeBridge_resize(JNIEnv *env, jobject thiz, jint fd, jint rows, jint columns) {
+    (void)env; (void)thiz;
+    struct winsize size = {.ws_row = (unsigned short)rows, .ws_col = (unsigned short)columns};
+    (void)ioctl(fd, TIOCSWINSZ, &size);
 }

@@ -7,6 +7,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+int dl_nanico(int argc, char **argv);
+
 static dl_job_t *allocate_job(dl_shell_t *shell) {
     for (size_t i = 0U; i < DL_MAX_JOBS; ++i)
         if (!shell->jobs[i].active && shell->jobs[i].pid == 0) return &shell->jobs[i];
@@ -77,13 +79,18 @@ int dl_process_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
             (void)dup2(fileno(output), STDOUT_FILENO);
             (void)dup2(fileno(output), STDERR_FILENO);
         }
+        if (strcmp(command->argv[0], "nanico") == 0) {
+            const int result = dl_nanico(command->argc, (char **)command->argv);
+            (void)fflush(NULL);
+            _exit(result);
+        }
         execvp(command->argv[0], command->argv);
         const int saved_errno = errno;
         static const char prefix[] = "darkland: ";
-        static const char suffix[] = ": unable to execute command\n";
+        const char *suffix = saved_errno == ENOENT ? ": command not found\n" : ": cannot execute\n";
         (void)write(STDERR_FILENO, prefix, sizeof(prefix) - 1U);
         (void)write(STDERR_FILENO, command->argv[0], command_name_length);
-        (void)write(STDERR_FILENO, suffix, sizeof(suffix) - 1U);
+        (void)write(STDERR_FILENO, suffix, strlen(suffix));
         _exit(saved_errno == ENOENT ? 127 : 126);
     }
     if (command->background) {
