@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Fixed: a second `dl undo` overwrote the backup and lost data.
+- Fixed: Ctrl+C now cancels the copy in `dl save` / `dl undo`.
+- Android: the shell runs as its own executable (forkpty + execve).
+- Added: pipes, redirection, numbered snapshots, `dl diff`, automatic snapshots.
+
 ## 0.3.0 — Initial development milestone
 - Added C17 shell core and modular CMake build.
 - Added lexer/parser with quotes, escapes, semicolon-separated commands and background marker.

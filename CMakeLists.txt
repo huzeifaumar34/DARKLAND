@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(DARKLAND VERSION 0.4.2 LANGUAGES C CXX)
+project(DARKLAND VERSION 0.5.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -35,6 +35,11 @@ if(ANDROID)
     add_library(darkland SHARED src/platform/android/jni_bridge.c)
     target_link_libraries(darkland PRIVATE darkland_core)
     target_compile_options(darkland PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    # The shell executable is named lib*.so so that the APK installs it.
+    add_executable(darklandsh src/main.c)
+    target_link_libraries(darklandsh PRIVATE darkland_core)
+    set_target_properties(darklandsh PROPERTIES OUTPUT_NAME libdarklandsh.so
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 endif()
 
 include(CTest)
@@ -45,4 +50,7 @@ if(BUILD_TESTING AND DARKLAND_BUILD_TESTS AND NOT ANDROID)
     add_executable(test_shell tests/test_shell.c)
     target_link_libraries(test_shell PRIVATE darkland_core)
     add_test(NAME shell COMMAND test_shell)
+    if(TARGET darkland-cli)
+        add_test(NAME features COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_features.sh $<TARGET_FILE:darkland-cli>)
+    endif()
 endif()

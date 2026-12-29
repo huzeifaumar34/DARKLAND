@@ -1,4 +1,5 @@
 #include "darkland/process.h"
+#include "darkland/builtins.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -16,6 +17,21 @@ static dl_job_t *allocate_job(dl_shell_t *shell) {
         if (!shell->jobs[i].active) { memset(&shell->jobs[i], 0, sizeof(shell->jobs[i])); return &shell->jobs[i]; }
     }
     return NULL;
+}
+int dl_redirect_open(const dl_command_t *command, int input) {
+    if (input) return open(command->in, O_RDONLY);
+    return open(command->out, O_WRONLY | O_CREAT | (command->append ? O_APPEND : O_TRUNC), 0600);
+}
+static bool apply_redirects(const dl_command_t *command) {
+    for (int input = 0; input < 2; ++input) {
+        const char *path = input ? command->in : command->out;
+        if (path == NULL) continue;
+        const int fd = dl_redirect_open(command, input);
+        if (fd < 0) { (void)dprintf(STDERR_FILENO, "darkland: %s: %s\n", path, strerror(errno)); return false; }
+        (void)dup2(fd, input ? STDIN_FILENO : STDOUT_FILENO);
+        (void)close(fd);
+    }
+    return true;
 }
 static int wait_for_pid(pid_t pid, int *status) {
     pid_t result;
@@ -79,6 +95,7 @@ int dl_process_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
             (void)dup2(fileno(output), STDOUT_FILENO);
             (void)dup2(fileno(output), STDERR_FILENO);
         }
+        if (!apply_redirects(command)) _exit(1);
         if (strcmp(command->argv[0], "nanico") == 0) {
             const int result = dl_nanico(command->argc, (char **)command->argv);
             (void)fflush(NULL);
@@ -106,4 +123,51 @@ int dl_process_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
     return 1;
+}
+
+int dl_process_pipeline(dl_shell_t *shell, const dl_command_t *commands, size_t count, FILE *output) {
+    pid_t pids[DL_MAX_COMMANDS];
+    size_t started = 0U;
+    int previous = -1, result = 0;
+    (void)fflush(output);
+    for (size_t i = 0U; i < count; ++i) {
+        int fds[2] = {-1, -1};
+        if (i + 1U < count && pipe(fds) != 0) { result = 1; break; }
+        const pid_t pid = fork();
+        if (pid == 0) {
+            (void)signal(SIGINT, SIG_DFL);
+            (void)signal(SIGQUIT, SIG_DFL);
+            (void)signal(SIGPIPE, SIG_DFL);
+            (void)dup2(fileno(output), STDERR_FILENO);
+            if (fds[1] >= 0) { (void)dup2(fds[1], STDOUT_FILENO); (void)close(fds[1]); (void)close(fds[0]); }
+            else (void)dup2(fileno(output), STDOUT_FILENO);
+            if (previous >= 0) { (void)dup2(previous, STDIN_FILENO); (void)close(previous); }
+            const dl_command_t *command = &commands[i];
+            if (!apply_redirects(command)) _exit(1);
+            bool handled = false;
+            const int status = dl_builtin_execute(shell, command, stdout, &handled);
+            if (handled) { (void)fflush(stdout); _exit(status); }
+            if (strcmp(command->argv[0], "nanico") == 0) {
+                const int edited = dl_nanico(command->argc, (char **)command->argv);
+                (void)fflush(NULL);
+                _exit(edited);
+            }
+            execvp(command->argv[0], command->argv);
+            const int saved = errno;
+            (void)dprintf(STDERR_FILENO, "darkland: %s: %s\n", command->argv[0], saved == ENOENT ? "command not found" : "cannot execute");
+            _exit(saved == ENOENT ? 127 : 126);
+        }
+        if (previous >= 0) (void)close(previous);
+        if (fds[1] >= 0) (void)close(fds[1]);
+        previous = fds[0];
+        if (pid < 0) { (void)fprintf(output, "darkland: fork: %s\n", strerror(errno)); result = 1; break; }
+        pids[started++] = pid;
+    }
+    if (previous >= 0) (void)close(previous);
+    for (size_t i = 0U; i < started; ++i) {
+        int status = 0;
+        if (wait_for_pid(pids[i], &status) == 0 && i + 1U == count)
+            result = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    return result;
 }

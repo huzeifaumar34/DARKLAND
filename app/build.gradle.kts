@@ -8,13 +8,16 @@ android {
         applicationId = "dev.darkland"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.2"
+        versionCode = 7
+        versionName = "0.5.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         externalNativeBuild {
-            cmake { arguments += listOf("-DDARKLAND_BUILD_CLI=OFF", "-DDARKLAND_BUILD_TESTS=OFF", "-DBUILD_TESTING=OFF") }
+            cmake { arguments += listOf("-DDARKLAND_BUILD_CLI=OFF", "-DDARKLAND_BUILD_TESTS=OFF", "-DBUILD_TESTING=OFF")
+                targets += listOf("darkland", "darklandsh")
+            }
         }
     }
+    packaging { jniLibs { useLegacyPackaging = true } }
     val keystore = System.getenv("KEYSTORE_FILE")
     signingConfigs {
         if (keystore != null) create("release") {

@@ -46,13 +46,27 @@ int dl_lex_line(const char *line, dl_token_list_t *tokens, char *error, size_t e
             word_started = true;
             continue;
         }
-        if (current == ';' || current == '&' || isspace((unsigned char)current) != 0) {
+        if (current == ';' || current == '&' || current == '|' || current == '<' || current == '>' || isspace((unsigned char)current) != 0) {
+            if (current == '>' && word_started && word_length == 1U && i > 0U && line[i - 1U] >= '0' && line[i - 1U] <= '9')
+                return set_error(error, error_size, "numbered redirection (like 2>) is not supported");
+            if ((current == '|' && i + 1U < line_length && line[i + 1U] == '|') ||
+                (current == '>' && i + 1U < line_length && (line[i + 1U] == '&' || line[i + 1U] == '|')) ||
+                (current == '<' && i + 1U < line_length && line[i + 1U] == '<') ||
+                (current == '&' && i + 1U < line_length && (line[i + 1U] == '&' || line[i + 1U] == '>')))
+                return set_error(error, error_size, "unsupported operator");
             if (word_started) {
                 if (push_token(tokens, DL_TOKEN_WORD, word, word_length, error, error_size) != 0) return -1;
                 word_length = 0U; word_started = false;
             }
             if (current == ';' && push_token(tokens, DL_TOKEN_SEMICOLON, NULL, 0U, error, error_size) != 0) return -1;
             if (current == '&' && push_token(tokens, DL_TOKEN_BACKGROUND, NULL, 0U, error, error_size) != 0) return -1;
+            if (current == '|' && push_token(tokens, DL_TOKEN_PIPE, NULL, 0U, error, error_size) != 0) return -1;
+            if (current == '<' && push_token(tokens, DL_TOKEN_IN, NULL, 0U, error, error_size) != 0) return -1;
+            if (current == '>') {
+                dl_token_type_t type = DL_TOKEN_OUT;
+                if (i + 1U < line_length && line[i + 1U] == '>') { type = DL_TOKEN_APPEND; ++i; }
+                if (push_token(tokens, type, NULL, 0U, error, error_size) != 0) return -1;
+            }
             continue;
         }
         if (word_length >= DL_MAX_TOKEN_LENGTH) return set_error(error, error_size, "token is too long (limit: 1024 bytes)");

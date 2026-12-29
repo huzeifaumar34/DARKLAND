@@ -22,4 +22,6 @@ int dl_undo_command(dl_shell_t *shell, const dl_command_t *command, FILE *output
 int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output);
 void dl_shell_reap_jobs(dl_shell_t *shell, FILE *output, bool announce);
 int dl_shell_wait_jobs(dl_shell_t *shell, FILE *output);
+bool dl_is_builtin_name(const char *name);
+int dl_undo_protect(dl_shell_t *shell, const dl_command_t *command, FILE *output);
 #endif

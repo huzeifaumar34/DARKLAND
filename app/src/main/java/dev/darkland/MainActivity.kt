@@ -62,7 +62,7 @@ class MainActivity : Activity() {
     }
 
     private fun startShell() {
-        val fd = NativeBridge.start(filesDir.absolutePath, 40)
+        val fd = NativeBridge.start("${applicationInfo.nativeLibraryDir}/libdarklandsh.so", filesDir.absolutePath, 40)
         if (fd < 0) { view.post { view.output("darkland: could not start the shell") }; return }
         val pty = ParcelFileDescriptor.adoptFd(fd)
         terminal = pty

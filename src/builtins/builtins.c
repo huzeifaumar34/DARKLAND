@@ -12,7 +12,9 @@ static int builtin_help(FILE *output) {
         "cd pwd echo clear exit version help\n"
         "jobs wait kill     background jobs (&)\n"
         "nanico FILE        text editor (^G help)\n"
+        "cmd | cmd  < >  >> pipes and redirection\n"
         "dl save [name]     snapshot ~/workspace\n"
+        "dl diff [name|n]   preview a restore\n"
         "dl undo [name]     restore it\n"
         "dl list            list snapshots\n", output);
     return 0;

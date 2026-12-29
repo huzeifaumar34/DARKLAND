@@ -16,3 +16,9 @@
 External programs are resolved through execvp and PATH. Android commonly provides some tools through /system/bin, but DARKLAND does not bundle GNU/Linux userland.
 
 Pipes, redirection, environment expansion, globbing, command substitution, aliases, history and scripts are not supported in 0.3.0.
+
+## 0.5.0
+
+`a | b`, `< file`, `> file`, `>> file`
+
+`dl save [name]`, `dl list`, `dl diff [name|number]`, `dl undo [name|number]`

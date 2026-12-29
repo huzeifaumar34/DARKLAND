@@ -1,6 +1,8 @@
 #include <jni.h>
 #include "darkland/shell.h"
 #include <limits.h>
+#include <stdio.h>
+#include <string.h>
 #include <pty.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
@@ -8,30 +10,44 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Starts the shell on its own pseudo-terminal; returns the master fd or -1. */
+extern char **environ;
+
+/* Runs the shell executable on its own pseudo-terminal; returns the master fd or -1.
+ * Everything is prepared before forkpty: the child of a JVM may only call async-signal-safe code. */
 JNIEXPORT jint JNICALL
-Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring home_directory, jint columns) {
+Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_path, jstring home_directory, jint columns) {
     (void)thiz;
+    const char *path = (*env)->GetStringUTFChars(env, shell_path, NULL);
     const char *home = (*env)->GetStringUTFChars(env, home_directory, NULL);
-    if (home == NULL) return -1;
-    struct winsize size = {.ws_row = 30, .ws_col = (unsigned short)columns};
     int master = -1;
-    const pid_t pid = forkpty(&master, NULL, NULL, &size);
-    if (pid == 0) {
-        static dl_shell_t shell;
-        char work[DL_MAX_LINE_LENGTH];
-        (void)setenv("TERM", "xterm", 1);
-        static char real_home[PATH_MAX];
-        if (realpath(home, real_home) != NULL) home = real_home;
-        if (dl_shell_init(&shell, home) != 0) _exit(1);
-        (void)snprintf(work, sizeof(work), "%s/workspace", home);
+    pid_t pid = -1;
+    if (path != NULL && home != NULL) {
+        char real_home[PATH_MAX], home_entry[PATH_MAX + 8], work[PATH_MAX + 16];
+        if (realpath(home, real_home) == NULL) (void)snprintf(real_home, sizeof(real_home), "%s", home);
+        (void)snprintf(home_entry, sizeof(home_entry), "HOME=%s", real_home);
+        (void)snprintf(work, sizeof(work), "%s/workspace", real_home);
         (void)mkdir(work, 0700);
-        if (chdir(work) != 0) (void)chdir(home);
-        const int status = dl_repl(&shell);
-        (void)fflush(stdout);
-        _exit(status);
+        size_t count = 0U, used = 0U;
+        while (environ[count] != NULL) ++count;
+        char **variables = calloc(count + 3U, sizeof(*variables));
+        if (variables != NULL) {
+            for (size_t i = 0U; i < count; ++i)
+                if (strncmp(environ[i], "HOME=", 5) != 0 && strncmp(environ[i], "TERM=", 5) != 0) variables[used++] = environ[i];
+            variables[used++] = home_entry;
+            variables[used++] = "TERM=xterm";
+            char *const arguments[] = {"darkland", NULL};
+            struct winsize size = {.ws_row = 30, .ws_col = (unsigned short)columns};
+            pid = forkpty(&master, NULL, NULL, &size);
+            if (pid == 0) {
+                if (chdir(work) != 0) (void)chdir(real_home);
+                (void)execve(path, arguments, variables);
+                _exit(127);
+            }
+            free(variables);
+        }
     }
-    (*env)->ReleaseStringUTFChars(env, home_directory, home);
+    if (path != NULL) (*env)->ReleaseStringUTFChars(env, shell_path, path);
+    if (home != NULL) (*env)->ReleaseStringUTFChars(env, home_directory, home);
     return pid < 0 ? -1 : master;
 }
 

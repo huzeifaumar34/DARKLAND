@@ -1,6 +1,7 @@
 #include "darkland/shell.h"
 #include "darkland/builtins.h"
 #include "darkland/process.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +44,7 @@ int dl_shell_wait_jobs(dl_shell_t *shell, FILE *output) {
     return dl_process_wait_all(shell, output);
 }
 
-static bool is_builtin_name(const char *name) {
+bool dl_is_builtin_name(const char *name) {
     static const char *const names[] = {
         "help", "version", "pwd", "cd", "echo", "jobs", "wait", "kill", "clear", "exit", "dl"
     };
@@ -65,13 +66,40 @@ int dl_shell_execute(dl_shell_t *shell, const char *line, FILE *output) {
     for (size_t i = 0U; i < parsed.count && !shell->should_exit; ++i) {
         bool handled = false;
         const dl_command_t *command = &parsed.commands[i];
-        if (command->background && is_builtin_name(command->argv[0])) {
+        size_t count = 1U;
+        while (parsed.commands[i + count - 1U].pipe) ++count;
+        int blocked = 0;
+        for (size_t k = 0U; k < count && blocked == 0; ++k) blocked = dl_undo_protect(shell, &command[k], output);
+        if (blocked != 0) status = 1;
+        else if (count > 1U) {
+            if (command[count - 1U].background) {
+                (void)fputs("darkland: pipelines cannot run in the background yet\n", output);
+                status = 2;
+            } else status = dl_process_pipeline(shell, command, count, output);
+        } else if (command->background && dl_is_builtin_name(command->argv[0])) {
             (void)fprintf(output, "darkland: %s: built-ins cannot run in the background\n", command->argv[0]);
             status = 2;
+        } else if (!dl_is_builtin_name(command->argv[0])) {
+            status = dl_process_execute(shell, command, output);
         } else {
-            status = dl_builtin_execute(shell, command, output, &handled);
-            if (!handled) status = dl_process_execute(shell, command, output);
+            FILE *target = output;
+            const char *failed = NULL;
+            if (command->in != NULL) {
+                const int fd = dl_redirect_open(command, 1);
+                if (fd < 0) failed = command->in; else (void)close(fd);
+            }
+            if (failed == NULL && command->out != NULL) {
+                const int fd = dl_redirect_open(command, 0);
+                target = fd < 0 ? NULL : fdopen(fd, command->append ? "a" : "w");
+                if (target == NULL) { if (fd >= 0) (void)close(fd); failed = command->out; }
+            }
+            if (failed != NULL) { (void)fprintf(output, "darkland: %s: %s\n", failed, strerror(errno)); status = 1; }
+            else {
+                status = dl_builtin_execute(shell, command, target, &handled);
+                if (target != output) (void)fclose(target);
+            }
         }
+        i += count - 1U;
         shell->last_status = status;
     }
     dl_parse_result_destroy(&parsed);
