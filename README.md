@@ -1,3 +1,83 @@
 # DARKLAND
 
-Initial repository commit. The implementation is being added in the next project commit.
+Advanced Android Command-Line Environment
+
+Version 0.3.0 · Early development · Phases 1–3
+
+DARKLAND is an independent C17 command-line environment for Android. It does not require Termux. This milestone includes a modular shell engine, a text-only Android terminal surface, command parsing and process management. A graphical dashboard is intentionally deferred.
+
+DARKLAND is not a Linux distribution and does not ship a complete userspace. External commands are resolved through the Android process PATH and remain subject to Android application sandboxing and SELinux policy.
+
+## Current capabilities
+
+- C17 shell core and CMake build.
+- Lexer/parser with single and double quotes, escapes, semicolon command sequences and background marker.
+- Built-ins: help, version, pwd, cd, echo, jobs, wait, kill, clear and exit.
+- External commands via fork(), execvp() and waitpid().
+- Background jobs and job-status reaping.
+- Android APK with minimal text-console Activity, not a graphical dashboard.
+- Android CLI builds for arm64-v8a and armeabi-v7a through GitHub Actions.
+- Native tests and CI sanitizer checks.
+
+## Build and test on Linux
+
+Requirements: C17 compiler, CMake 3.22.1+ and a POSIX-compatible environment.
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+    cmake --build build --parallel
+    ctest --test-dir build --output-on-failure
+    ./build/darkland-cli
+
+Example:
+
+    printf 'version\necho "hello from DARKLAND"\npwd\nexit 0\n' | ./build/darkland-cli
+
+## Android APK
+
+GitHub Actions installs Android SDK, NDK and CMake, then runs:
+
+    gradle --no-daemon :app:assembleDebug
+
+The debug APK is uploaded as the DARKLAND-debug-APK workflow artifact. The app targets API 35 and supports API 23+.
+
+## Standalone Android CLI
+
+The workflow cross-compiles CLI executables for arm64-v8a and armeabi-v7a. Artifacts are named DARKLAND-CLI-<abi>; they are not APKs. The APK is the normal Android installation path.
+
+## Syntax supported in 0.3.0
+
+    help
+    version
+    pwd
+    cd /some/path
+    echo "one command"; pwd
+    sleep 5 &
+    jobs
+    wait
+    kill 12345
+    exit 0
+
+Limits: 4096 bytes per input line, 1024 bytes per token, 64 arguments per command, 256 tokens and 32 commands per line.
+
+Pipes, redirection, variable expansion, globbing, scripting, aliases, persistent history and plugin loading are not included yet.
+
+## Milestones
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Foundation, CMake, C17 core, Android packaging and CI | Implemented |
+| 2 | Lexer, parser, built-ins and command dispatch | Implemented |
+| 3 | External processes, background jobs, signals and wait | Core support implemented |
+| 4 | History, environment expansion and aliases | Planned |
+| 5 | Pipes, redirection, completion and scripting | Planned |
+| 6 | Plugin API, security hardening and optional root bridge | Planned |
+| 7 | Expanded Android packaging | Planned |
+| 8 | Customizable GUI and visual terminal | Planned |
+
+## Security model
+
+DARKLAND runs with the Android app's normal UID and permissions. Root is not requested or assumed. External programs are invoked directly through argv; user input is not passed to /system/bin/sh -c. See docs/SECURITY.md.
+
+## License
+
+MIT. See LICENSE.

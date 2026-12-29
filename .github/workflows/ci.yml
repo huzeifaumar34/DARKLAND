@@ -1,0 +1,86 @@
+name: DARKLAND CI
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_NDK_VERSION: 30.0.16248370
+  ANDROID_CMAKE_VERSION: 3.22.1
+
+jobs:
+  native-tests:
+    name: Native tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DDARKLAND_BUILD_TESTS=ON
+      - name: Compile
+        run: cmake --build build --parallel 2
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DDARKLAND_BUILD_TESTS=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build-sanitize --parallel 2
+          ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-sanitize --output-on-failure
+
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;${ANDROID_NDK_VERSION}" "cmake;${ANDROID_CMAKE_VERSION}"
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DARKLAND-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  android-cli:
+    name: Android CLI binary (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;${ANDROID_NDK_VERSION}" "cmake;${ANDROID_CMAKE_VERSION}"
+      - name: Build standalone CLI
+        run: |
+          cmake -S . -B "build-${{ matrix.abi }}" -DCMAKE_TOOLCHAIN_FILE="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}/build/cmake/android.toolchain.cmake" -DANDROID_ABI="${{ matrix.abi }}" -DANDROID_PLATFORM=android-23 -DDARKLAND_BUILD_CLI=ON -DDARKLAND_BUILD_TESTS=OFF -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "build-${{ matrix.abi }}" --target darkland-cli --parallel 2
+          mkdir -p "dist/${{ matrix.abi }}"
+          cp "build-${{ matrix.abi }}/darkland-cli" "dist/${{ matrix.abi }}/darkland"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DARKLAND-CLI-${{ matrix.abi }}
+          path: dist/${{ matrix.abi }}/darkland
+          if-no-files-found: error
+          retention-days: 14

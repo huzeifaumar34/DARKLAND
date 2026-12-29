@@ -1,0 +1,12 @@
+#ifndef DARKLAND_COMMON_H
+#define DARKLAND_COMMON_H
+#include <stddef.h>
+#define DL_VERSION "0.3.0"
+#define DL_MAX_LINE_LENGTH 4096U
+#define DL_MAX_TOKEN_LENGTH 1024U
+#define DL_MAX_TOKENS 256U
+#define DL_MAX_COMMANDS 32U
+#define DL_MAX_ARGS 64U
+#define DL_MAX_JOBS 32U
+#define DL_MAX_JOB_COMMAND 128U
+#endif
