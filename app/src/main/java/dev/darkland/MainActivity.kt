@@ -9,8 +9,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    private companion object { const val PICK_BOOTSTRAP = 2 }
     private lateinit var view: TerminalView
     private val modifiers = mutableMapOf<String, Button>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,14 +68,53 @@ class MainActivity : Activity() {
 
     private fun menu() {
         val names = Sessions.list.map { "Session ${it.number}" + if (it === Sessions.current) "  ✓" else "" }
-        val items = (names + "+ New session" + "Close current").toTypedArray()
+        val actions = mutableListOf("+ New session", "Close current")
+        if (!Bootstrap.installed(this)) actions.add("Install packages…")
+        val items = (names + actions).toTypedArray()
         AlertDialog.Builder(this).setItems(items) { _, which ->
             when {
                 which < names.size -> Sessions.list.getOrNull(which)?.let { Sessions.current = it; refresh() }
                 which == names.size -> Sessions.create(this)
-                else -> Sessions.current?.let { Sessions.close(it) }
+                which == names.size + 1 -> Sessions.current?.let { Sessions.close(it) }
+                else -> chooseBootstrap()
             }
         }.show()
+    }
+
+    private fun message(text: String) {
+        AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    private fun chooseBootstrap() {
+        val problem = Bootstrap.unsupported(this)
+        if (problem != null) return message(problem)
+        AlertDialog.Builder(this)
+            .setMessage("Choose bootstrap-arm.zip (or the zip downloaded from GitHub Actions). Only use a file from your own build: its programs run inside DARKLAND.")
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Choose file") { _, _ ->
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                runCatching { startActivityForResult(intent, PICK_BOOTSTRAP) }
+                    .onFailure { message("No file picker is available.") }
+            }.show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val source = data?.data
+        if (requestCode != PICK_BOOTSTRAP || resultCode != RESULT_OK || source == null || Bootstrap.running) return
+        val dialog = AlertDialog.Builder(this).setMessage("Preparing…").setCancelable(false).show()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val app = applicationContext
+        thread {
+            val result = Bootstrap.install(app, source) { text -> runOnUiThread { dialog.setMessage(text) } }
+            runOnUiThread {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (!isDestroyed) {
+                    dialog.dismiss()
+                    message(result)
+                }
+            }
+        }
     }
 
     private fun highlight(button: Button, active: Boolean) {

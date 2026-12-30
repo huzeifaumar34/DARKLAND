@@ -10,8 +10,8 @@ android {
         // Stays at 28 on purpose: from 29 on, Android forbids executing files in the
         // app's data directory, which is where bootstrap and apt packages live.
         targetSdk = 28
-        versionCode = 10
-        versionName = "0.6.2"
+        versionCode = 11
+        versionName = "0.7.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         externalNativeBuild {
             cmake { arguments += listOf("-DDARKLAND_BUILD_CLI=OFF", "-DDARKLAND_BUILD_TESTS=OFF", "-DBUILD_TESTING=OFF")
