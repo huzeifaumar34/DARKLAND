@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Install the bootstrap (bash, apt, coreutils) from a file: ☰, "Install packages…". Release APK and 32-bit ARM support only. There is no package repository yet.
+
 ## 0.6.2
 
 - Android: targetSdk 28, so that binaries installed in the app data directory can run (needed for the apt bootstrap).

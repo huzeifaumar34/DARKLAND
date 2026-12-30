@@ -31,10 +31,33 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_pa
         (void)mkdir(work, 0700);
         size_t count = 0U, used = 0U;
         while (environ[count] != NULL) ++count;
-        char **variables = calloc(count + 3U, sizeof(*variables));
+        /* With the bootstrap installed (files/usr), its programs come first. */
+        static char prefix_entry[PATH_MAX + 32], path_entry[2 * PATH_MAX], tmp_entry[PATH_MAX + 32], preload_entry[PATH_MAX + 64];
+        char bash[PATH_MAX + 32], preload[PATH_MAX + 48];
+        (void)snprintf(bash, sizeof(bash), "%s/usr/bin/bash", real_home);
+        const int packages = access(bash, X_OK) == 0;
+        /* libtermux-exec is 32-bit: preloading it on a 64-bit system would break every program. */
+        (void)snprintf(preload, sizeof(preload), "%s/usr/lib/libtermux-exec.so", real_home);
+        const int preloads = packages && sizeof(void *) == 4U && access("/system/bin/linker64", F_OK) != 0 && access(preload, R_OK) == 0;
+        if (packages) {
+            const char *inherited = getenv("PATH");
+            (void)snprintf(prefix_entry, sizeof(prefix_entry), "PREFIX=%s/usr", real_home);
+            (void)snprintf(path_entry, sizeof(path_entry), "PATH=%s/usr/bin:%s", real_home, inherited != NULL ? inherited : "/system/bin");
+            (void)snprintf(tmp_entry, sizeof(tmp_entry), "TMPDIR=%s/usr/tmp", real_home);
+            (void)snprintf(preload_entry, sizeof(preload_entry), "LD_PRELOAD=%s", preload);
+        }
+        char **variables = calloc(count + 7U, sizeof(*variables));
         if (variables != NULL) {
             for (size_t i = 0U; i < count; ++i)
-                if (strncmp(environ[i], "HOME=", 5) != 0 && strncmp(environ[i], "TERM=", 5) != 0) variables[used++] = environ[i];
+                if (strncmp(environ[i], "HOME=", 5) != 0 && strncmp(environ[i], "TERM=", 5) != 0 &&
+                    !(packages && (strncmp(environ[i], "PATH=", 5) == 0 || strncmp(environ[i], "TMPDIR=", 7) == 0)))
+                    variables[used++] = environ[i];
+            if (packages) {
+                variables[used++] = prefix_entry;
+                variables[used++] = path_entry;
+                variables[used++] = tmp_entry;
+                if (preloads) variables[used++] = preload_entry;
+            }
             variables[used++] = home_entry;
             variables[used++] = "TERM=xterm";
             char *const arguments[] = {"darkland", NULL};
