@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Android: added the missing INTERNET permission; no program inside the app could reach the network.
+- apt is set up to use the DARKLAND package repository (huzeifaumar34/darkland-packages).
+
 ## 0.7.0
 
 - Install the bootstrap (bash, apt, coreutils) from a file: ☰, "Install packages…". Release APK and 32-bit ARM support only. There is no package repository yet.

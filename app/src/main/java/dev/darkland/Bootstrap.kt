@@ -17,6 +17,22 @@ internal object Bootstrap {
     private const val ARCHIVE = "bootstrap-arm.zip"
     private const val NEEDED_BYTES = 700L * 1024 * 1024
 
+    private const val REPOSITORY = "https://huzeifaumar34.github.io/darkland-packages"
+    private const val PLACEHOLDER = "# No DARKLAND package repository yet."
+    /** Public half of the key that signs the repository (huzeifaumar34/darkland-packages). */
+    private val REPOSITORY_KEY = """
+        -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+        mDMEazSzzBYJKwYBBAHaRw8BAQdAFTVQ3d06x2sWJcjDAu+6hQvgyPAK/GrL84vp
+        483yN7G0EURBUktMQU5EIHBhY2thZ2VziK8EExYKAFcWIQTUchKzB2LwxYlm4G1c
+        EWe7j+ANbQUCazSzzBsUgAAAAAAEAA5tYW51MiwyLjUrMS4xMiwzLDICGwMFCwkI
+        BwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQXBFnu4/gDW2t/gEA4HWz6gac113k
+        dB/lIgu7JPRqqU779cFPxLCGbOzIo+cA/2XzymUtfNWztnEI36woAT0h1AR7rGP9
+        tRsKjlqnW1oK
+        =O3f8
+        -----END PGP PUBLIC KEY BLOCK-----
+    """.trimIndent() + "\n"
+
     @Volatile var running = false
         private set
 
@@ -50,6 +66,7 @@ internal object Bootstrap {
             if (!File(staging, "bin/bash").exists() || !File(staging, "bin/apt").exists())
                 throw IOException("this is not $ARCHIVE")
             disableForeignRepositories(staging)
+            writeRepository(staging, target)
             delete(target) // only an incomplete installation can be here
             if (!staging.renameTo(target)) throw IOException("cannot move the files into place")
             progress("Configuring packages…")
@@ -119,8 +136,26 @@ internal object Bootstrap {
     /** Termux's repositories hold packages built for /data/data/com.termux; they would not work here. */
     private fun disableForeignRepositories(staging: File) {
         val apt = File(staging, "etc/apt")
-        File(apt, "sources.list").writeText("# No DARKLAND package repository yet.\n")
+        File(apt, "sources.list").writeText("$PLACEHOLDER\n")
         File(apt, "sources.list.d").listFiles()?.forEach { delete(it) }
+    }
+
+    /** Points apt at the DARKLAND repository; [prefix] is where [root] ends up. */
+    private fun writeRepository(root: File, prefix: File) {
+        val apt = File(root, "etc/apt")
+        File(apt, "darkland.asc").writeText(REPOSITORY_KEY)
+        val key = File(prefix, "etc/apt/darkland.asc").path
+        File(apt, "sources.list").writeText("deb [signed-by=$key] $REPOSITORY stable main\n")
+    }
+
+    /** Adds the repository to installations made before it existed. A list the user edited is kept. */
+    fun addRepository(context: Context) {
+        if (running || context.packageName != PACKAGE || !installed(context)) return
+        val prefix = prefix(context)
+        val list = File(prefix, "etc/apt/sources.list")
+        val current = runCatching { list.readText().trim() }.getOrDefault("")
+        if (current == "" || current == PLACEHOLDER || current == "deb $REPOSITORY stable main")
+            runCatching { writeRepository(prefix, prefix) }
     }
 
     /** Runs the postinst scripts of the extracted packages. */
