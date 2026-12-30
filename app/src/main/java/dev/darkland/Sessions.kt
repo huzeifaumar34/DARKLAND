@@ -25,6 +25,8 @@ internal object Sessions {
     val list = ArrayList<Session>()
     var current: Session? = null
     var onChange: () -> Unit = {}
+    /** A session was opened or closed. */
+    var onCount: () -> Unit = {}
     private var next = 1
     private val main = Handler(Looper.getMainLooper())
 
@@ -55,6 +57,7 @@ internal object Sessions {
                 main.post { remove(session) }
             }
         }
+        onCount()
         onChange()
     }
 
@@ -70,6 +73,7 @@ internal object Sessions {
         session.writer.shutdown()
         runCatching { session.pty?.close() }
         if (current === session) current = list.getOrNull(index.coerceAtMost(list.size - 1))
+        onCount()
         onChange()
     }
 }

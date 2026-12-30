@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Text selection with two handles and a floating menu (copy, paste, select all, share); it scrolls when dragged to an edge. Wrapped lines are copied as one.
+- Pasting several lines into bash does not run them until Enter.
+- Wake lock button in the notification.
+- `clear` also empties the scrollback, which now holds 5000 lines.
+
 ## 0.7.2
 
 - Android: with the packages installed, new sessions open in bash. `exit` returns to the DARKLAND shell.
