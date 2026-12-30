@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private val modifiers = mutableMapOf<String, Button>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Bootstrap.addRepository(this)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
