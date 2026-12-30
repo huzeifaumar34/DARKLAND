@@ -93,13 +93,15 @@ jobs:
           done
           bash -n scripts/build-bootstraps.sh
 
-      # The container user differs from the runner, so it could not write the
-      # finished archive into the mounted directory.
-      - name: Let the container write here
+      # The container cannot write to the root of the mounted directory, only to
+      # output/, so the archive goes there and the runner moves it out afterwards.
+      - name: Write the archive to output/
         working-directory: termux-packages
         run: |
           mkdir -p output
-          chmod a+rwx . output
+          chmod a+rwx output
+          sed -i 's|mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"|mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"|' scripts/build-bootstraps.sh
+          grep -qF '"$TERMUX_BUILT_DEBS_DIRECTORY/"' scripts/build-bootstraps.sh
 
       - name: Download the .deb files of an earlier run
         if: inputs.debs_run_id != ''
@@ -125,6 +127,7 @@ jobs:
         run: |
           set -o pipefail
           ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" 2>&1 | tee ../build.log
+          mv "output/bootstrap-$ARCH.zip" .
 
       - name: Check the archive
         working-directory: termux-packages
