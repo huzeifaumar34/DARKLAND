@@ -137,7 +137,8 @@ internal object Bootstrap {
             put("TMPDIR", File(prefix, "tmp").apply { mkdirs() }.path)
             put("PATH", "${prefix.path}/bin:/system/bin")
             val exec = File(prefix, "lib/libtermux-exec.so")
-            if (exec.exists()) put("LD_PRELOAD", exec.path)
+            // 32-bit library: preloading it would break the 64-bit /system/bin/sh.
+            if (Build.SUPPORTED_64_BIT_ABIS.isEmpty() && exec.exists()) put("LD_PRELOAD", exec.path)
         }
         return builder.start().waitFor()
     }
