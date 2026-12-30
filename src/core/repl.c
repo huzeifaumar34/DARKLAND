@@ -283,6 +283,10 @@ int dl_repl(dl_shell_t *shell) {
         (void)signal(SIGTSTP, SIG_IGN);
         load_history(shell);
         (void)printf("DARKLAND %s\nType 'help' for commands.\n", DL_VERSION);
+        if (shell->startup != NULL) {
+            (void)fflush(stdout);
+            (void)dl_shell_execute(shell, shell->startup, stdout);
+        }
     }
     char line[DL_MAX_LINE_LENGTH + 2U];
     int status = 0;

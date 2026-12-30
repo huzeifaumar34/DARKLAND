@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Android: with the packages installed, new sessions open in bash. `exit` returns to the DARKLAND shell.
+- `nanico` also works inside bash.
+
 ## 0.7.1
 
 - Android: added the missing INTERNET permission; no program inside the app could reach the network.

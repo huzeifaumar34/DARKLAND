@@ -71,6 +71,8 @@ internal object Bootstrap {
             if (!staging.renameTo(target)) throw IOException("cannot move the files into place")
             progress("Configuring packages…")
             val status = configure(context, target)
+            running = false
+            linkEditor(context)
             return if (status == 0) "Packages installed. Open a new session (☰)."
             else "Files installed, but configuration ended with status $status. Open a new session (☰)."
         } catch (error: Exception) {
@@ -156,6 +158,18 @@ internal object Bootstrap {
         val current = runCatching { list.readText().trim() }.getOrDefault("")
         if (current == "" || current == PLACEHOLDER || current == "deb $REPOSITORY stable main")
             runCatching { writeRepository(prefix, prefix) }
+    }
+
+    /** Makes `nanico` work inside bash. The target moves on every app update, so call this at start. */
+    fun linkEditor(context: Context) {
+        if (running || context.packageName != PACKAGE || !installed(context)) return
+        val link = File(prefix(context), "bin/nanico")
+        runCatching {
+            val mode = runCatching { Os.lstat(link.path).st_mode }.getOrNull()
+            if (mode != null && !OsConstants.S_ISLNK(mode)) return // a package's own file
+            if (mode != null) link.delete()
+            Os.symlink("${context.applicationInfo.nativeLibraryDir}/libdarklandsh.so", link.path)
+        }
     }
 
     /** Runs the postinst scripts of the extracted packages. */

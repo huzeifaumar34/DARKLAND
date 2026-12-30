@@ -60,7 +60,8 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_pa
             }
             variables[used++] = home_entry;
             variables[used++] = "TERM=xterm";
-            char *const arguments[] = {"darkland", NULL};
+            /* With the packages installed, bash opens first; `exit` returns to the DARKLAND shell. */
+            char *const arguments[] = {"darkland", packages ? "--bash" : NULL, NULL};
             struct winsize size = {.ws_row = 30, .ws_col = (unsigned short)columns};
             pid = forkpty(&master, NULL, NULL, &size);
             if (pid == 0) {

@@ -14,6 +14,7 @@ typedef struct {
     char home[DL_MAX_LINE_LENGTH];
     char previous_directory[DL_MAX_LINE_LENGTH];
     dl_job_t jobs[DL_MAX_JOBS];
+    const char *startup; /* Line run before the first prompt of an interactive shell, or NULL. */
 } dl_shell_t;
 int dl_shell_init(dl_shell_t *shell, const char *home_directory);
 void dl_shell_destroy(dl_shell_t *shell);
