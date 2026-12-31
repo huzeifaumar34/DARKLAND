@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Side panel for sessions (☰ or swipe from the left edge), with renaming and closing.
+- Colour themes: DARKLAND, Dracula, Gruvbox, Solarized dark and Light.
+- Use your own .ttf or .otf font.
+
 ## 0.10.0
 
 - Access the phone's files: menu, "Access phone files", creates ~/storage.

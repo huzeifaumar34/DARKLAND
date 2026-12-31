@@ -125,4 +125,16 @@ class ScreenTest {
         s.write("0123456789\u001b[K")
         assertEquals("0123456789", s.row(0))
     }
+
+    @Test fun themesRecolourPaletteCellsButNotTrueColour() {
+        val s = screen()
+        s.write("\u001b[31mA\u001b[38;2;1;2;3mB")
+        val red = s.grid[0].cells[0].fg
+        val light = Theme.named("Light")
+        assertEquals(0xFFC62828.toInt(), light.resolve(red))
+        assertEquals(0xFF010203.toInt(), light.resolve(s.grid[0].cells[1].fg))
+        assertEquals(light.foreground, light.resolve(Cell.DEFAULT))
+        assertTrue(light.light)
+        assertTrue(!Theme.named("Dracula").light)
+    }
 }

@@ -6,31 +6,41 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private companion object {
         const val PICK_BOOTSTRAP = 2
         const val ASK_STORAGE = 3
+        const val PICK_FONT = 4
+        const val MAX_FONT = 15 * 1024 * 1024
         val REPEATING = setOf("▲", "▼", "◀", "▶", "PGUP", "PGDN")
     }
     private lateinit var view: TerminalView
+    private lateinit var drawer: Drawer
+    private lateinit var root: LinearLayout
+    private val keys = ArrayList<Button>()
+    private val prefs by lazy { getSharedPreferences("terminal", MODE_PRIVATE) }
+    private val fontFile by lazy { File(filesDir, "font.ttf") }
     private val modifiers = mutableMapOf<String, Button>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Bootstrap.addRepository(this)
         Bootstrap.linkEditor(this)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
             fitsSystemWindows = true
         }
         view = TerminalView(this) { Sessions.current?.send(it) }
@@ -41,7 +51,6 @@ class MainActivity : Activity() {
                 val button = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
                     text = name
                     textSize = 12f
-                    setTextColor(Color.WHITE)
                     setPadding(0, 0, 0, 0)
                     minWidth = 0
                     minimumWidth = 0
@@ -50,6 +59,7 @@ class MainActivity : Activity() {
                     if (name in REPEATING) repeatWhileHeld(this, name)
                 }
                 if (name == "CTRL" || name == "ALT") modifiers[name] = button
+                keys.add(button)
                 row.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
             }
             root.addView(row)
@@ -58,7 +68,10 @@ class MainActivity : Activity() {
             modifiers["CTRL"]?.let { highlight(it, view.control) }
             modifiers["ALT"]?.let { highlight(it, view.alt) }
         }
-        setContentView(root)
+        drawer = Drawer(this, root) { fillDrawer() }
+        setContentView(drawer)
+        applyTheme()
+        applyFont()
         Sessions.onChange = { refresh() }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         val service = Intent(this, SessionService::class.java)
@@ -72,7 +85,11 @@ class MainActivity : Activity() {
         if (session == null) {
             stopService(Intent(this, SessionService::class.java))
             finish()
-        } else view.attach(session)
+        } else {
+            view.attach(session)
+            // Output calls this too, so the drawer is only rebuilt when it can be seen.
+            if (drawer.isOpen && drawer.sessionCount != Sessions.list.size) drawer.refresh()
+        }
     }
 
     /** Holding an arrow or page key sends it again and again. */
@@ -99,20 +116,111 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun menu() {
-        val names = Sessions.list.map { "Session ${it.number}" + if (it === Sessions.current) "  ✓" else "" }
-        val actions = mutableListOf("+ New session", "Close current", "Access phone files")
-        if (!Bootstrap.installed(this)) actions.add("Install packages…")
-        val items = (names + actions).toTypedArray()
-        AlertDialog.Builder(this).setItems(items) { _, which ->
-            when {
-                which < names.size -> Sessions.list.getOrNull(which)?.let { Sessions.current = it; refresh() }
-                which == names.size -> Sessions.create(this)
-                which == names.size + 1 -> Sessions.current?.let { Sessions.close(it) }
-                which == names.size + 2 -> setUpStorage()
-                else -> chooseBootstrap()
+    private fun Drawer.fillDrawer() {
+        sessionCount = Sessions.list.size
+        heading("SESSIONS  (hold to rename or close)")
+        Sessions.list.forEach { session ->
+            row(session.label, selected = session === Sessions.current, onLongClick = { editSession(session) }) {
+                Sessions.current = session
+                close()
+                refreshTerminal()
             }
+        }
+        row("+ New session") { close(); Sessions.create(this@MainActivity) }
+        heading("DARKLAND ${BuildConfig.VERSION_NAME}")
+        row("Appearance…") { close(); appearance() }
+        row("Access phone files") { close(); setUpStorage() }
+        if (!Bootstrap.installed(this@MainActivity)) row("Install packages…") { close(); chooseBootstrap() }
+    }
+
+    private fun refreshTerminal() = refresh()
+
+    private fun editSession(session: Session) {
+        val input = EditText(this).apply { setText(session.label); setSingleLine(); selectAll() }
+        AlertDialog.Builder(this).setTitle("Session name").setView(input)
+            .setPositiveButton("Rename") { _, _ ->
+                session.name = input.text.toString().trim().ifEmpty { null }
+                drawer.refresh()
+            }
+            .setNeutralButton("Close session") { _, _ -> Sessions.close(session) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun appearance() {
+        val font = if (fontFile.exists()) "my file" else "system"
+        val choices = arrayOf("Theme: ${view.theme.name}", "Font: $font", "Text size: pinch with two fingers")
+        AlertDialog.Builder(this).setTitle("Appearance").setItems(choices) { _, which ->
+            if (which == 0) chooseTheme() else if (which == 1) chooseFont()
         }.show()
+    }
+
+    private fun chooseTheme() {
+        val names = Theme.all.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this).setSingleChoiceItems(names, Theme.all.indexOf(view.theme)) { dialog, which ->
+            prefs.edit().putString("theme", names[which]).apply()
+            applyTheme()
+            dialog.dismiss()
+        }.show()
+    }
+
+    private fun applyTheme() {
+        val theme = Theme.named(prefs.getString("theme", null))
+        view.theme = theme
+        root.setBackgroundColor(theme.background)
+        window.statusBarColor = theme.background
+        window.navigationBarColor = if (theme.light && Build.VERSION.SDK_INT < 26) Color.BLACK else theme.background
+        var flags = 0
+        if (theme.light) {
+            flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = flags
+        keys.forEach { it.setTextColor(theme.foreground) }
+        view.onModifiers()
+    }
+
+    private fun chooseFont() {
+        AlertDialog.Builder(this).setTitle("Font")
+            .setItems(arrayOf("System monospace", "Choose a .ttf or .otf file…")) { _, which ->
+                if (which == 0) { fontFile.delete(); applyFont() }
+                else {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    runCatching { startActivityForResult(intent, PICK_FONT) }
+                        .onFailure { message("No file picker is available.") }
+                }
+            }.show()
+    }
+
+    private fun applyFont() {
+        val custom = if (fontFile.exists()) runCatching { Typeface.createFromFile(fontFile) }.getOrNull() else null
+        view.setFont(custom ?: Typeface.MONOSPACE)
+    }
+
+    /** Copies the chosen font into the app, if it looks like one. */
+    private fun useFont(source: Uri) {
+        val problem = runCatching {
+            val bytes = contentResolver.openInputStream(source)!!.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(65536)
+                while (out.size() <= MAX_FONT) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            }
+            val magic = bytes.take(4).joinToString("") { "%02x".format(it) }
+            // TrueType, OpenType (OTTO), Apple TrueType (true)
+            require(bytes.size <= MAX_FONT && magic in setOf("00010000", "4f54544f", "74727565"))
+            fontFile.writeBytes(bytes)
+        }.exceptionOrNull()
+        if (problem != null) message("That is not a usable .ttf or .otf file.") else applyFont()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (drawer.isOpen) drawer.close() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun setUpStorage() {
@@ -150,6 +258,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val source = data?.data
+        if (requestCode == PICK_FONT && resultCode == RESULT_OK && source != null) useFont(source)
         if (requestCode != PICK_BOOTSTRAP || resultCode != RESULT_OK || source == null || Bootstrap.running) return
         val dialog = AlertDialog.Builder(this).setMessage("Preparing…").setCancelable(false).show()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -167,12 +276,12 @@ class MainActivity : Activity() {
     }
 
     private fun highlight(button: Button, active: Boolean) {
-        button.setTextColor(if (active) Color.rgb(255, 80, 80) else Color.WHITE)
+        button.setTextColor(if (active) Color.rgb(255, 80, 80) else view.theme.foreground)
     }
 
     private fun key(name: String) {
         when (name) {
-            "☰" -> menu()
+            "☰" -> if (drawer.isOpen) drawer.close() else drawer.open()
             "CTRL" -> view.control = !view.control
             "ALT" -> view.alt = !view.alt
             "ESC" -> Sessions.current?.send("\u001b")

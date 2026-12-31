@@ -2,7 +2,7 @@
 
 Advanced Android Command-Line Environment
 
-Version 0.10.0 · Early development · Phases 1–3
+Version 0.11.0 · Early development · Phases 1–3
 
 **[Download the latest APK](https://github.com/huzeifaumar34/DARKLAND/releases/latest/download/DARKLAND.apk)**
 
@@ -65,7 +65,7 @@ The debug APK is uploaded as the DARKLAND-debug-APK workflow artifact. The app t
 
 The workflow cross-compiles CLI executables for arm64-v8a and armeabi-v7a. Artifacts are named DARKLAND-CLI-<abi>; they are not APKs. The APK is the normal Android installation path.
 
-## Syntax supported in 0.10.0
+## Syntax supported in 0.11.0
 
     help
     version
