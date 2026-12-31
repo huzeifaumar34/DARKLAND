@@ -104,6 +104,16 @@ jobs:
           # build-bootstraps.sh passes a variable that is empty outside extract_debs
           sed -i 's|add_termux_bootstrap_second_stage_files "$package_arch"|add_termux_bootstrap_second_stage_files "$TERMUX_ARCH"|' scripts/build-bootstraps.sh
 
+      # gitk and git-gui need a graphical desktop, and git-svn needs Subversion. Their
+      # dependencies (tk, fontconfig, X11...) would be built for nothing.
+      - name: Build git without graphical tools and Subversion
+        if: matrix.package == 'git'
+        working-directory: termux-packages
+        run: |
+          rm packages/git/git-gitk.subpackage.sh packages/git/git-gui.subpackage.sh packages/git/git-svn.subpackage.sh
+          sed -i 's|^--with-tcltk=.*|--without-tcltk|' packages/git/build.sh
+          grep -qx -- '--without-tcltk' packages/git/build.sh
+
       - name: Build
         timeout-minutes: 340
         working-directory: termux-packages
