@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -55,6 +54,8 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
     private val handleRadius = 11 * resources.displayMetrics.density
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2196F3.toInt() }
     var onModifiers: () -> Unit = {}
+    var theme = Theme.all[0]
+        set(value) { field = value; invalidate() }
     var control = false
         set(value) { field = value; onModifiers() }
     var alt = false
@@ -69,6 +70,13 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
     private var cellWidth = 1f
     private var cellHeight = 1f
+
+    fun setFont(typeface: Typeface) {
+        paint.typeface = typeface
+        measure()
+        fit()
+        invalidate()
+    }
 
     private fun measure() {
         paint.textSize = fontSize * resources.displayMetrics.scaledDensity
@@ -393,7 +401,7 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = fit()
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Color.BLACK)
+        canvas.drawColor(theme.background)
         val first = firstLine()
         val start = selectionStart
         val end = selectionEnd
@@ -406,13 +414,15 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
                 val cursor = offset == 0 && screen.cursorVisible && row == screen.y && column == screen.x
                 val selected = start != null && end != null && Pos(position, column) in start..end
                 val inverted = (cell.inverse != cursor) != selected
-                val background = if (inverted) cell.fg else cell.bg
+                val background = if (inverted) theme.resolve(cell.fg)
+                    else if (cell.bg != Cell.NONE) theme.resolve(cell.bg) else Cell.NONE
                 if (background != Cell.NONE) {
                     paint.color = background
                     canvas.drawRect(column * cellWidth, top, (column + 1) * cellWidth, top + cellHeight, paint)
                 }
                 if (cell.code == 32 && !cell.underline) continue
-                paint.color = if (!inverted) cell.fg else if (cell.bg != Cell.NONE) cell.bg else Color.BLACK
+                paint.color = if (!inverted) theme.resolve(cell.fg)
+                    else if (cell.bg != Cell.NONE) theme.resolve(cell.bg) else theme.background
                 paint.isFakeBoldText = cell.bold
                 paint.isUnderlineText = cell.underline
                 canvas.drawText(String(Character.toChars(cell.code)), column * cellWidth, top - paint.ascent(), paint)

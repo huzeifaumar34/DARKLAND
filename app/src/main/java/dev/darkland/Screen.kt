@@ -5,7 +5,10 @@ internal class Cell(
     var inverse: Boolean = false, var bold: Boolean = false, var underline: Boolean = false
 ) {
     companion object {
-        const val DEFAULT = 0xFFE1E6EB.toInt()
+        /** The theme's text colour. Values with no alpha byte are resolved by [Theme]. */
+        const val DEFAULT = 1
+        /** Plus 0..15: a colour of the theme's palette. */
+        const val INDEXED = 0x100
         /** No background colour of its own. */
         const val NONE = 0
     }
@@ -369,7 +372,7 @@ internal class Screen {
 
     /** The xterm palette: 16 named colours, a 6x6x6 cube and 24 greys. */
     private fun color(index: Int): Int = when {
-        index in 0..15 -> PALETTE[index]
+        index in 0..15 -> Cell.INDEXED + index
         index in 16..231 -> {
             val i = index - 16
             fun level(v: Int) = if (v == 0) 0 else 55 + v * 40
@@ -381,10 +384,6 @@ internal class Screen {
 
     companion object {
         const val HISTORY = 5000
-        private val PALETTE = longArrayOf(
-            0xFF5C6370, 0xFFE05561, 0xFF00C98D, 0xFFD6B64A, 0xFF4F8FF0, 0xFFB974F0, 0xFF3FC0D6, 0xFFD7DCE2,
-            0xFF888888, 0xFFFF7B7B, 0xFF3DF5BB, 0xFFF5DD7A, 0xFF80B4FF, 0xFFD9A0FF, 0xFF7FE6F7, 0xFFFFFFFF
-        ).map { it.toInt() }.toIntArray()
         /** The DEC line-drawing set, used for borders. */
         private val DRAWING = "`◆a▒f°g±j┘k┐l┌m└n┼o⎺p⎻q─r⎼s⎽t├u┤v┴w┬x│y≤z≥{π|≠}£~·"
             .chunked(2).associate { it[0].code to it[1].code }

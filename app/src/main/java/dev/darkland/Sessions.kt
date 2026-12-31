@@ -11,6 +11,8 @@ import kotlin.concurrent.thread
 
 internal class Session(val number: Int, val pty: ParcelFileDescriptor?) {
     val screen = Screen()
+    var name: String? = null
+    val label get() = name ?: "Session $number"
     val writer = Executors.newSingleThreadExecutor()
 
     fun send(value: String) {
