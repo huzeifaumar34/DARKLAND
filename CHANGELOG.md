@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Access the phone's files: menu, "Access phone files", creates ~/storage.
+- Each new version is published on the Releases page.
+
 ## 0.9.0
 
 - Terminal: 256 and true colours, background colours, bold and underline, scrolling regions, inserting and deleting, borders, cursor key modes and replies to queries (TERM is now xterm-256color).
