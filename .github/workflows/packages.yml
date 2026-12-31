@@ -4,9 +4,9 @@ name: Packages
 on:
   workflow_dispatch:
     inputs:
-      package:
-        description: recipe in termux-packages (clang comes from libllvm)
-        default: libllvm
+      packages:
+        description: recipes in termux-packages, separated by spaces (clang comes from libllvm)
+        default: git
         required: true
       repository:
         description: termux-packages repository
@@ -21,14 +21,33 @@ permissions:
   contents: read
 
 jobs:
+  list:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.split.outputs.packages }}
+    steps:
+      - id: split
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          json=$(jq -cn --arg list "$PACKAGES" '$list | split(" ") | map(select(length > 0))')
+          jq -e 'length > 0 and all(.[]; test("^[a-z0-9][a-z0-9+.-]*$"))' <<<"$json" >/dev/null
+          echo "packages=$json" >> "$GITHUB_OUTPUT"
+
+  # One runner per recipe: each has its own time limit and a failure does not stop the others.
   packages:
-    name: Packages (arm, dev.darkland)
+    name: ${{ matrix.package }} (arm, dev.darkland)
+    needs: list
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.list.outputs.packages) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
       PACKAGE_NAME: dev.darkland
       ARCH: arm
-      PACKAGE: ${{ inputs.package }}
+      PACKAGE: ${{ matrix.package }}
     steps:
       - name: Free disk space
         run: |
@@ -105,13 +124,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: debs-${{ inputs.package }}-arm
+          name: debs-${{ matrix.package }}-arm
           path: debs.tar
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: packages-log
+          name: packages-log-${{ matrix.package }}
           path: build.log
           if-no-files-found: ignore
