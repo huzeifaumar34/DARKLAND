@@ -59,6 +59,8 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/darkland.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/darkland.jks" >> "$GITHUB_ENV"
           fi
+      - name: Unit tests (terminal emulator)
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

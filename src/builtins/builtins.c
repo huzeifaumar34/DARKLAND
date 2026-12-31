@@ -104,7 +104,7 @@ int dl_builtin_execute(dl_shell_t *shell, const dl_command_t *command, FILE *out
     if (strcmp(name, "kill") == 0) return builtin_kill(command, output);
     if (strcmp(name, "clear") == 0) {
         if (command->argc != 1) { (void)fprintf(output, "usage: clear\n"); return 2; }
-        (void)fputs("\033[2J\033[H", output); return 0;
+        (void)fputs("\033[H\033[2J\033[3J", output); return 0;
     }
     if (strcmp(name, "exit") == 0) {
         if (command->argc > 2) { (void)fprintf(output, "usage: exit [status]\n"); return 2; }
