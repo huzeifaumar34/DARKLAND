@@ -1,18 +1,23 @@
 package dev.darkland
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.graphics.Color
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
-    private companion object { const val PICK_BOOTSTRAP = 2 }
+    private companion object {
+        const val PICK_BOOTSTRAP = 2
+        val REPEATING = setOf("▲", "▼", "◀", "▶", "PGUP", "PGDN")
+    }
     private lateinit var view: TerminalView
     private val modifiers = mutableMapOf<String, Button>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +46,7 @@ class MainActivity : Activity() {
                     minimumWidth = 0
                     isFocusable = false
                     setOnClickListener { key(name) }
+                    if (name in REPEATING) repeatWhileHeld(this, name)
                 }
                 if (name == "CTRL" || name == "ALT") modifiers[name] = button
                 row.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
@@ -66,6 +72,30 @@ class MainActivity : Activity() {
             stopService(Intent(this, SessionService::class.java))
             finish()
         } else view.attach(session)
+    }
+
+    /** Holding an arrow or page key sends it again and again. */
+    @SuppressLint("ClickableViewAccessibility") // a plain tap still goes through the click listener
+    private fun repeatWhileHeld(button: Button, name: String) {
+        var repeated = false
+        val repeat = object : Runnable {
+            override fun run() {
+                repeated = true
+                key(name)
+                button.postDelayed(this, 60)
+            }
+        }
+        button.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { repeated = false; button.postDelayed(repeat, 400) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    button.removeCallbacks(repeat)
+                    // After repeating, the release must not send one more.
+                    if (repeated) { button.isPressed = false; return@setOnTouchListener true }
+                }
+            }
+            false
+        }
     }
 
     private fun menu() {
@@ -130,12 +160,12 @@ class MainActivity : Activity() {
             "ALT" -> view.alt = !view.alt
             "ESC" -> Sessions.current?.send("\u001b")
             "TAB" -> Sessions.current?.send("\t")
-            "▲" -> Sessions.current?.send("\u001b[A")
-            "▼" -> Sessions.current?.send("\u001b[B")
-            "▶" -> Sessions.current?.send("\u001b[C")
-            "◀" -> Sessions.current?.send("\u001b[D")
-            "HOME" -> Sessions.current?.send("\u001b[H")
-            "END" -> Sessions.current?.send("\u001b[F")
+            "▲" -> view.sendCursorKey('A')
+            "▼" -> view.sendCursorKey('B')
+            "▶" -> view.sendCursorKey('C')
+            "◀" -> view.sendCursorKey('D')
+            "HOME" -> view.sendCursorKey('H')
+            "END" -> view.sendCursorKey('F')
             "PGUP" -> Sessions.current?.send("\u001b[5~")
             "PGDN" -> Sessions.current?.send("\u001b[6~")
             else -> view.type(name)

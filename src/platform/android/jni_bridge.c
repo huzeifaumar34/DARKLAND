@@ -46,7 +46,7 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_pa
             (void)snprintf(tmp_entry, sizeof(tmp_entry), "TMPDIR=%s/usr/tmp", real_home);
             (void)snprintf(preload_entry, sizeof(preload_entry), "LD_PRELOAD=%s", preload);
         }
-        char **variables = calloc(count + 7U, sizeof(*variables));
+        char **variables = calloc(count + 8U, sizeof(*variables));
         if (variables != NULL) {
             for (size_t i = 0U; i < count; ++i)
                 if (strncmp(environ[i], "HOME=", 5) != 0 && strncmp(environ[i], "TERM=", 5) != 0 &&
@@ -59,7 +59,8 @@ Java_dev_darkland_NativeBridge_start(JNIEnv *env, jobject thiz, jstring shell_pa
                 if (preloads) variables[used++] = preload_entry;
             }
             variables[used++] = home_entry;
-            variables[used++] = "TERM=xterm";
+            variables[used++] = "TERM=xterm-256color";
+            variables[used++] = "COLORTERM=truecolor";
             /* With the packages installed, bash opens first; `exit` returns to the DARKLAND shell. */
             char *const arguments[] = {"darkland", packages ? "--bash" : NULL, NULL};
             struct winsize size = {.ws_row = 30, .ws_col = (unsigned short)columns};
