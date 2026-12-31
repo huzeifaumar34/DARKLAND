@@ -16,6 +16,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private companion object {
         const val PICK_BOOTSTRAP = 2
+        const val ASK_STORAGE = 3
         val REPEATING = setOf("▲", "▼", "◀", "▶", "PGUP", "PGDN")
     }
     private lateinit var view: TerminalView
@@ -100,7 +101,7 @@ class MainActivity : Activity() {
 
     private fun menu() {
         val names = Sessions.list.map { "Session ${it.number}" + if (it === Sessions.current) "  ✓" else "" }
-        val actions = mutableListOf("+ New session", "Close current")
+        val actions = mutableListOf("+ New session", "Close current", "Access phone files")
         if (!Bootstrap.installed(this)) actions.add("Install packages…")
         val items = (names + actions).toTypedArray()
         AlertDialog.Builder(this).setItems(items) { _, which ->
@@ -108,9 +109,25 @@ class MainActivity : Activity() {
                 which < names.size -> Sessions.list.getOrNull(which)?.let { Sessions.current = it; refresh() }
                 which == names.size -> Sessions.create(this)
                 which == names.size + 1 -> Sessions.current?.let { Sessions.close(it) }
+                which == names.size + 2 -> setUpStorage()
                 else -> chooseBootstrap()
             }
         }.show()
+    }
+
+    private fun setUpStorage() {
+        if (Storage.allowed(this)) linkStorage() else Storage.request(this, ASK_STORAGE)
+    }
+
+    private fun linkStorage() = message(
+        if (Storage.link(this)) "Your phone's files are in ~/storage.\nTry:  ls ~/storage/downloads\n\nPrograms cannot run from there: copy them to ~ first."
+        else "Could not create every link in ~/storage.")
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK_STORAGE) return
+        if (Storage.allowed(this)) linkStorage()
+        else message("Permission denied. You can allow it in Android Settings, under DARKLAND, Permissions.")
     }
 
     private fun message(text: String) {

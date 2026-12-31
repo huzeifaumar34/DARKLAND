@@ -106,3 +106,29 @@ jobs:
           path: dist/${{ matrix.abi }}/darkland
           if-no-files-found: error
           retention-days: 14
+
+  # A new version on main gets a GitHub Release with a fixed download address.
+  release:
+    name: Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [native-tests, android-apk]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DARKLAND-APK
+          path: apk
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          apk=$(find apk -name '*release*.apk' | head -n 1)
+          if [ -z "$apk" ]; then echo "::warning::no signed release APK, nothing published"; exit 0; fi
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version already exists"; exit 0; fi
+          cp "$apk" DARKLAND.apk
+          awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "v$version" DARKLAND.apk --target "$GITHUB_SHA" --title "DARKLAND $version" --notes-file notes.md --latest

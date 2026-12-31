@@ -2,7 +2,9 @@
 
 Advanced Android Command-Line Environment
 
-Version 0.9.0 · Early development · Phases 1–3
+Version 0.10.0 · Early development · Phases 1–3
+
+**[Download the latest APK](https://github.com/huzeifaumar34/DARKLAND/releases/latest/download/DARKLAND.apk)**
 
 DARKLAND is an independent C17 command-line environment for Android. It does not require Termux. This milestone includes a modular shell engine, a text-only Android terminal surface, command parsing and process management. A graphical dashboard is intentionally deferred.
 
@@ -63,7 +65,7 @@ The debug APK is uploaded as the DARKLAND-debug-APK workflow artifact. The app t
 
 The workflow cross-compiles CLI executables for arm64-v8a and armeabi-v7a. Artifacts are named DARKLAND-CLI-<abi>; they are not APKs. The APK is the normal Android installation path.
 
-## Syntax supported in 0.9.0
+## Syntax supported in 0.10.0
 
     help
     version
