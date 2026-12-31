@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Terminal: 256 and true colours, background colours, bold and underline, scrolling regions, inserting and deleting, borders, cursor key modes and replies to queries (TERM is now xterm-256color).
+- In full-screen programs, swiping sends the arrow keys.
+- Arrow and page keys repeat while held.
+- Volume down works as CTRL.
+
 ## 0.8.0
 
 - Text selection with two handles and a floating menu (copy, paste, select all, share); it scrolls when dragged to an edge. Wrapped lines are copied as one.

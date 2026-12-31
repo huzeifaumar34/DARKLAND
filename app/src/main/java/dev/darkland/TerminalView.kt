@@ -24,6 +24,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import kotlin.math.abs
 import kotlin.math.hypot
 
 internal class TerminalView(context: Context, private val send: (String) -> Unit) : View(context) {
@@ -60,6 +61,8 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
         set(value) { field = value; onModifiers() }
     var onSize: (Int, Int) -> Unit = { _, _ -> }
     private var offset = 0
+    /** The volume-down key is being held: it works as CTRL. */
+    private var volumeControl = false
     private var dragged = 0f
     private val prefs = context.getSharedPreferences("terminal", Context.MODE_PRIVATE)
     private var fontSize = prefs.getFloat("size", 13f)
@@ -93,6 +96,11 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
             dragged -= dy
             val lines = (dragged / cellHeight).toInt()
             dragged -= lines * cellHeight
+            if (screen.alternate && selectionStart == null) {
+                // Full-screen programs have no scrollback: a swipe moves with the arrow keys.
+                repeat(minOf(abs(lines), screen.rows)) { sendCursorKey(if (lines > 0) 'A' else 'B') }
+                return true
+            }
             offset = (offset + lines).coerceIn(0, screen.history.size)
             actions?.invalidateContentRect()
             invalidate()
@@ -321,11 +329,18 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
         return true
     }
 
+    /** Arrows, HOME (H) and END (F), in the form the running program asked for. */
+    fun sendCursorKey(key: Char) {
+        offset = 0
+        send((if (screen.applicationCursorKeys) "\u001bO" else "\u001b[") + key)
+        invalidate()
+    }
+
     fun type(text: String) {
         if (text.isEmpty()) return
         offset = 0
         var value = text.replace('\n', '\r')
-        if (control) {
+        if (control || volumeControl) {
             control = false
             value = (value[0].code and 31).toChar().toString() + value.drop(1)
         }
@@ -391,15 +406,20 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
                 val cursor = offset == 0 && screen.cursorVisible && row == screen.y && column == screen.x
                 val selected = start != null && end != null && Pos(position, column) in start..end
                 val inverted = (cell.inverse != cursor) != selected
-                if (inverted) {
-                    paint.color = cell.fg
+                val background = if (inverted) cell.fg else cell.bg
+                if (background != Cell.NONE) {
+                    paint.color = background
                     canvas.drawRect(column * cellWidth, top, (column + 1) * cellWidth, top + cellHeight, paint)
                 }
-                if (cell.code == 32) continue
-                paint.color = if (inverted) Color.BLACK else cell.fg
+                if (cell.code == 32 && !cell.underline) continue
+                paint.color = if (!inverted) cell.fg else if (cell.bg != Cell.NONE) cell.bg else Color.BLACK
+                paint.isFakeBoldText = cell.bold
+                paint.isUnderlineText = cell.underline
                 canvas.drawText(String(Character.toChars(cell.code)), column * cellWidth, top - paint.ascent(), paint)
             }
         }
+        paint.isFakeBoldText = false
+        paint.isUnderlineText = false
         if (start != null && end != null) {
             handle(start, false)?.let { drawHandle(canvas, it, 1) }
             handle(end, true)?.let { drawHandle(canvas, it, -1) }
@@ -444,15 +464,20 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) { volumeControl = true; return true }
+        val cursorKey = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> 'A'
+            KeyEvent.KEYCODE_DPAD_DOWN -> 'B'
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 'C'
+            KeyEvent.KEYCODE_DPAD_LEFT -> 'D'
+            else -> null
+        }
+        if (cursorKey != null) { sendCursorKey(cursorKey); return true }
         val sequence = when (keyCode) {
             KeyEvent.KEYCODE_ENTER -> "\r"
             KeyEvent.KEYCODE_DEL -> "\u007f"
             KeyEvent.KEYCODE_TAB -> "\t"
             KeyEvent.KEYCODE_ESCAPE -> "\u001b"
-            KeyEvent.KEYCODE_DPAD_UP -> "\u001b[A"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "\u001b[B"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "\u001b[C"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "\u001b[D"
             else -> null
         }
         if (sequence != null) { offset = 0; send(sequence); return true }
@@ -461,5 +486,15 @@ internal class TerminalView(context: Context, private val send: (String) -> Unit
         if (code == 0) return super.onKeyDown(keyCode, event)
         type(String(Character.toChars(code)))
         return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) { volumeControl = false; return true }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) volumeControl = false // the key may be released elsewhere
     }
 }

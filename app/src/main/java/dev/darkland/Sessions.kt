@@ -35,6 +35,7 @@ internal object Sessions {
         val fd = NativeBridge.start("${app.applicationInfo.nativeLibraryDir}/libdarklandsh.so", app.filesDir.absolutePath, 40)
         val session = Session(next++, if (fd < 0) null else ParcelFileDescriptor.adoptFd(fd))
         list.add(session)
+        session.screen.reply = session::send
         current = session
         val pty = session.pty
         if (pty == null) session.screen.write("darkland: could not start the shell")
